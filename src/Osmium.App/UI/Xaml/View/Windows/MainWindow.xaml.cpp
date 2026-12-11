@@ -13,6 +13,9 @@ import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Media;
 import winrt.Microsoft.UI.Xaml.Media.Imaging;
+import winrt.Osmium.UI.Xaml.Control;
+import winrt.Microsoft.UI.Xaml.Automation;
+import winrt.Windows.UI;
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI;
@@ -30,6 +33,34 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     using namespace Microsoft::UI::Xaml::Data;
     using winrt::Windows::Foundation::EventHandler;
     using winrt::Windows::Foundation::IInspectable;
+
+    namespace
+    {
+        void ApplySidebarLabel(NavigationViewItem const& item, hstring const& name, hstring const& glyph,
+                               std::optional<bool> online = {}, bool isLocal = false)
+        {
+            using winrt::Osmium::UI::Xaml::Control::SidebarDeviceLabel;
+            auto label = item.Content().try_as<SidebarDeviceLabel>();
+            if (!label)
+            {
+                label = SidebarDeviceLabel{};
+                item.Icon(nullptr);
+                item.Content(label);
+            }
+            label.Update(name, glyph, online.has_value(), online.value_or(false), isLocal);
+            if (online)
+            {
+                const auto description = name + hstring(L" - ") +
+                    hstring(LocalizationService::GetString(*online ? L"Status_Online" : L"Status_Offline"));
+                ToolTipService::SetToolTip(item, box_value(description));
+                Automation::AutomationProperties::SetName(item, description);
+            }
+            else
+            {
+                Automation::AutomationProperties::SetName(item, name);
+            }
+        }
+    }
 
     void MainWindow::InitializeComponent()
     {
@@ -54,6 +85,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
 
+        for (auto const& entry : NavigationRoot().MenuItems())
+        {
+            const auto item = entry.try_as<NavigationViewItem>();
+            if (!item) continue;
+            const auto tag = unbox_value_or<hstring>(item.Tag(), L"");
+            if (tag != L"RemoteConnect" && tag != L"QuickLaunch" && tag != L"PortMapping" && tag != L"Gamepad") continue;
+            if (const auto icon = item.Icon().try_as<FontIcon>())
+                ApplySidebarLabel(item, unbox_value_or<hstring>(item.Content(), L""), icon.Glyph());
+        }
         m_initialized = true;
         NavigateTo(L"Overview");
     }
@@ -615,6 +655,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_peerDeviceSelected.remove(token);
     }
 
+    void MainWindow::UpdateLocalDevicePresence(hstring const& name, bool online)
+    {
+        if (m_sidebarLocalName == name && m_sidebarLocalOnline == online) return;
+        m_sidebarLocalName = name;
+        m_sidebarLocalOnline = online;
+        ApplySidebarLabel(LocalDeviceNavItem(), name, L"", online, true);
+    }
+
     void MainWindow::UpdatePeerNavigation(winrt::Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId)
     {
         auto items = NavigationRoot().MenuItems();
@@ -629,17 +677,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             {
                 NavigationViewItem item;
                 item.Tag(box_value(hstring(L"PeerDevice:") + id));
-                item.Icon(SymbolIcon{ Symbol::Contact });
-                item.Content(box_value(device.Name()));
-                item.Opacity(device.Online() ? 1.0 : 0.55);
-                // Keep same-account peers between the local entry and the Remote Assist section header.
-                items.InsertAt(static_cast<uint32_t>(m_peerItems.size() + 2), item);
+                ApplySidebarLabel(item, device.Name(), L"", device.Online());
+                uint32_t remoteHeaderIndex{};
+                if (items.IndexOf(NavHeaderRemote(), remoteHeaderIndex)) items.InsertAt(remoteHeaderIndex, item);
+                else items.Append(item);
                 m_peerItems.emplace(id, item);
             }
             else
             {
-                it->second.Content(box_value(device.Name()));
-                it->second.Opacity(device.Online() ? 1.0 : 0.55);
+                ApplySidebarLabel(it->second, device.Name(), L"", device.Online());
             }
         }
         for (auto it = m_peerItems.begin(); it != m_peerItems.end();)

@@ -299,6 +299,7 @@ namespace winrt::Osmium::implementation
                                                                               hostStreaming);
                                     self->m_settingsViewModel.HostDisplayBehaviorEnabled(
                                         ::Osmium::Core::SupportsVirtualDisplay() && !hostStreaming);
+                                    self->RefreshLocalDevicePresence();
                                     self->RefreshHomeActions();
                                     self->RefreshHomeHostPresentation();
                                     self->RefreshExtendedDisplays();
@@ -2596,10 +2597,20 @@ namespace winrt::Osmium::implementation
         UpdateQuickLaunchAppPresentation();
     }
 
+    void App::RefreshLocalDevicePresence()
+    {
+        if (!m_window || !m_overviewViewModel) return;
+        const auto alias = m_overviewViewModel.EffectiveDeviceName();
+        const auto name = alias.empty() ? m_overviewViewModel.DeviceName() : alias;
+        winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(m_window)
+            ->UpdateLocalDevicePresence(name, m_signaling && m_signaling->IsConnected());
+    }
+
     void App::RefreshSidebarNavigation()
     {
         if (!m_window || !m_remoteConnectViewModel) return;
         auto entries = m_remoteConnectViewModel.AccountDevices();
+        RefreshLocalDevicePresence();
         m_window.UpdatePeerNavigation(entries.GetView(), m_deviceId);
         std::vector<hstring> visible;
         if (m_settingsModel.ShowSameAccountDevicesInSidebar && m_account && m_account->IsLoggedIn() && !m_quickLaunchSigningOut)

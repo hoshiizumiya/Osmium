@@ -1,0 +1,9 @@
+namespace Osmium.UI.Xaml.Control
+{
+    [default_interface]
+    runtimeclass SidebarDeviceLabel : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        SidebarDeviceLabel();
+        void Update(String label, String glyph, Boolean hasPresence, Boolean isOnline, Boolean isLocal);
+    }
+}

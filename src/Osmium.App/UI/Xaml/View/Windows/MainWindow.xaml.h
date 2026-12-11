@@ -29,6 +29,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void SetLanRemoteService(std::shared_ptr<::Osmium::Core::LanRemoteService> service);
         void LanClientWindowOpened(std::wstring_view deviceId);
         void ApplySidebarVisibility(bool showLocalDevice, winrt::Windows::Foundation::Collections::IVectorView<hstring> const& visibleDeviceIds);
+        void UpdateLocalDevicePresence(hstring const& name, bool online);
         void UpdatePeerNavigation(winrt::Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId);
         hstring SelectedPeerDeviceId() const
         {
@@ -84,6 +85,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         hstring m_selectedSection{ L"Overview" };
         hstring m_selectedPeerDeviceId;
         std::map<hstring, Microsoft::UI::Xaml::Controls::NavigationViewItem> m_peerItems;
+        hstring m_sidebarLocalName;
+        std::optional<bool> m_sidebarLocalOnline;
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_peerDeviceSelected;
         bool m_initialized{};
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_launchSplashTimer{ nullptr };

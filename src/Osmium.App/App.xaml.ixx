@@ -184,6 +184,7 @@ export namespace winrt::Osmium::implementation
         std::optional<::Osmium::Core::AccountDevice> SelectedPeerDevice() const;
         void RefreshPeerDetails();
         void RefreshSidebarNavigation();
+        void RefreshLocalDevicePresence();
         void SaveSidebarPreference(hstring const& propertyName);
         void SaveHostDisplayBehavior();
         void ConfigureHostDriverApproval();

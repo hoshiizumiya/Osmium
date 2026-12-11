@@ -335,6 +335,16 @@
     <ClCompile Include="UI\Shell\HeroCardShadowController.cpp" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.ixx" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.cpp" />
+    <Page Include="UI\Xaml\Control\SidebarDeviceLabel.xaml" />
+    <Midl Include="UI\Xaml\Control\SidebarDeviceLabel.idl">
+      <DependentUpon>UI\Xaml\Control\SidebarDeviceLabel.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\SidebarDeviceLabel.xaml.h">
+      <DependentUpon>UI\Xaml\Control\SidebarDeviceLabel.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\SidebarDeviceLabel.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\SidebarDeviceLabel.xaml</DependentUpon>
+    </ClCompile>
     <Page Include="UI\Xaml\Control\AccountDevicesPane.xaml" />
     <Midl Include="UI\Xaml\Control\AccountDevicesPane.idl">
       <DependentUpon>UI\Xaml\Control\AccountDevicesPane.xaml</DependentUpon>

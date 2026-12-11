@@ -1,0 +1,69 @@
+<UserControl
+    x:Class="Osmium.UI.Xaml.Control.SidebarDeviceLabel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid
+        VerticalAlignment="Center"
+        ColumnDefinitions="7,Auto,*,Auto"
+        ColumnSpacing="6">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="NoPresence" />
+                <VisualState x:Name="Online">
+                    <VisualState.Setters>
+                        <Setter Target="OnlineDot.Opacity" Value="1" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Offline">
+                    <VisualState.Setters>
+                        <Setter Target="OfflineDot.Opacity" Value="1" />
+                        <Setter Target="DeviceGlyph.Opacity" Value="0.55" />
+                        <Setter Target="DeviceName.Opacity" Value="0.55" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Ellipse
+            x:Name="OnlineDot"
+            Width="7"
+            Height="7"
+            VerticalAlignment="Center"
+            Fill="#FF229954"
+            Opacity="0" />
+        <Ellipse
+            x:Name="OfflineDot"
+            Width="7"
+            Height="7"
+            VerticalAlignment="Center"
+            Fill="#FF8C8C8C"
+            Opacity="0" />
+        <FontIcon
+            x:Name="DeviceGlyph"
+            Grid.Column="1"
+            Width="20"
+            VerticalAlignment="Center"
+            FontFamily="{StaticResource FluentIconsFont}"
+            FontSize="20" />
+        <TextBlock
+            x:Name="DeviceName"
+            Grid.Column="2"
+            VerticalAlignment="Center"
+            TextTrimming="CharacterEllipsis"
+            TextWrapping="NoWrap" />
+        <Border
+            x:Name="LocalBadge"
+            Grid.Column="3"
+            Padding="4,1"
+            VerticalAlignment="Center"
+            BorderBrush="#487F7F7F"
+            BorderThickness="1"
+            CornerRadius="4"
+            Visibility="Collapsed">
+            <TextBlock
+                x:Uid="Nav_LocalDeviceBadge"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                FontSize="10" />
+        </Border>
+    </Grid>
+</UserControl>

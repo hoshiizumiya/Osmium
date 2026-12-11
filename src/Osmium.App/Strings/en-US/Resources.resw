@@ -120,6 +120,9 @@
   <data name="Nav_SectionThisDevice" xml:space="preserve">
     <value>My Device</value>
   </data>
+  <data name="Nav_LocalDeviceBadge.Text" xml:space="preserve">
+    <value>This device</value>
+  </data>
   <data name="Nav_SectionMyDevices" xml:space="preserve">
     <value>My Devices</value>
   </data>
