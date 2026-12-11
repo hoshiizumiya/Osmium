@@ -28,8 +28,20 @@ namespace winrt::Osmium::implementation
     {
         if (!window) return;
         ApplyThemeToWindow(window);
-        winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::RemoteSessionWindow>(window)
-            ->SetBossKeyController(m_bossKey.get());
+        auto impl = winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::RemoteSessionWindow>(window);
+        impl->SetBossKeyController(m_bossKey.get());
+        impl->ConfigureCloseConfirmation([weak = get_weak()]
+        {
+            const auto app = weak.get();
+            return app && app->m_settingsModel.ConfirmRemoteWindowClose;
+        }, [weak = get_weak()]
+        {
+            const auto app = weak.get();
+            if (app && app->m_window)
+                if (const auto content = app->m_window.Content().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>())
+                    return content.ActualTheme();
+            return winrt::Microsoft::UI::Xaml::ElementTheme::Default;
+        });
         window.RemoteTerminalRequested([weak = get_weak()](auto const&, auto const& args)
                                        {
                                            if (auto app = weak.get())

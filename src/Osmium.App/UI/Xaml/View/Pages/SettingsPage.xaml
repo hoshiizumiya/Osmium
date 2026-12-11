@@ -68,6 +68,10 @@
                     </controls:SettingsRowCard>
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                         <StackPanel>
+                            <controls:SettingsRowCard x:Uid="Xaml_ConfirmRemoteWindowCloseRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.ConfirmRemoteWindowClose, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                             <controls:SettingsRowCard x:Uid="Xaml_Set_CloseToTray_Title" IsGrouped="True" Glyph="&#xE8BB;">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.CloseToTray, Mode=TwoWay}" />
                             </controls:SettingsRowCard>

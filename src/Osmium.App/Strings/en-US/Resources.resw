@@ -6293,4 +6293,13 @@ Pairing code {2}</value>
   <data name="OperationProgressDialogFailed" xml:space="preserve">
     <value>Operation failed.</value>
   </data>
+  <data name="Xaml_ConfirmRemoteWindowCloseRow.Title" xml:space="preserve">
+    <value>Confirm before closing a remote window</value>
+  </data>
+  <data name="Session_ConfirmWindowCloseTitle" xml:space="preserve">
+    <value>Close the remote window?</value>
+  </data>
+  <data name="Session_ConfirmWindowCloseMessage" xml:space="preserve">
+    <value>Closing this window will disconnect this remote session.</value>
+  </data>
 </root>

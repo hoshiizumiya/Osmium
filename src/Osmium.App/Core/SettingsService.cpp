@@ -511,7 +511,7 @@ namespace Osmium::Core
         READ_STRING(PreferredLocalMicDeviceId); READ_BOOL(AbsoluteMouseMode); READ_BOOL(AbsoluteTouchMode);
         READ_BOOL(SwapMouseButtons); READ_BOOL(ReverseScrollDirection); READ_BOOL(MultiController);
         READ_BOOL(SwapFaceButtons); READ_BOOL(GamepadMouse); READ_BOOL(BackgroundGamepad); READ_BOOL(KeepAwake);
-        READ_BOOL(CloseToTray); READ_BOOL(HideToTrayOnMinimize); READ_BOOL(HostNotifyOnConnect);
+        READ_BOOL(CloseToTray); READ_BOOL(ConfirmRemoteWindowClose); READ_BOOL(HideToTrayOnMinimize); READ_BOOL(HostNotifyOnConnect);
         READ_BOOL(HostFlashTaskbarOnConnect); READ_BOOL(HostLockWindowDuringRemote); READ_BOOL(HostLockScreenAfterSession);
         READ_BOOL(HostPopupWindowOnConnect); READ_BOOL(HostPopupWindowOnlyNonSameAccount);
         READ_BOOL(HostAllowFileTransfer); READ_BOOL(HostAllowRemotePower); READ_BOOL(HostAllowQuickLaunch);
@@ -716,7 +716,7 @@ namespace Osmium::Core
         WRITE_STRING(PreferredLocalMicDeviceId); WRITE_BOOL(AbsoluteMouseMode); WRITE_BOOL(AbsoluteTouchMode);
         WRITE_BOOL(SwapMouseButtons); WRITE_BOOL(ReverseScrollDirection); WRITE_BOOL(MultiController);
         WRITE_BOOL(SwapFaceButtons); WRITE_BOOL(GamepadMouse); WRITE_BOOL(BackgroundGamepad); WRITE_BOOL(KeepAwake);
-        WRITE_BOOL(CloseToTray); WRITE_BOOL(HideToTrayOnMinimize); WRITE_BOOL(HostNotifyOnConnect);
+        WRITE_BOOL(CloseToTray); WRITE_BOOL(ConfirmRemoteWindowClose); WRITE_BOOL(HideToTrayOnMinimize); WRITE_BOOL(HostNotifyOnConnect);
         WRITE_BOOL(HostFlashTaskbarOnConnect); WRITE_BOOL(HostLockWindowDuringRemote); WRITE_BOOL(HostLockScreenAfterSession);
         WRITE_BOOL(HostPopupWindowOnConnect); WRITE_BOOL(HostPopupWindowOnlyNonSameAccount);
         WRITE_BOOL(HostAllowFileTransfer); WRITE_BOOL(HostAllowRemotePower); WRITE_BOOL(HostAllowQuickLaunch);

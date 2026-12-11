@@ -6293,4 +6293,13 @@
   <data name="OperationProgressDialogFailed" xml:space="preserve">
     <value>操作失败。</value>
   </data>
+  <data name="Xaml_ConfirmRemoteWindowCloseRow.Title" xml:space="preserve">
+    <value>关闭远控窗口前确认</value>
+  </data>
+  <data name="Session_ConfirmWindowCloseTitle" xml:space="preserve">
+    <value>关闭远控窗口？</value>
+  </data>
+  <data name="Session_ConfirmWindowCloseMessage" xml:space="preserve">
+    <value>关闭窗口会断开这条远程连接。</value>
+  </data>
 </root>

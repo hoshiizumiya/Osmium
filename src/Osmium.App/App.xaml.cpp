@@ -5021,6 +5021,7 @@ namespace winrt::Osmium::implementation
                 std::clamp(m_settingsViewModel.UiDisplayModeIndex(), 0, 2));
             m_settingsModel.ConnectionMode = static_cast<::Osmium::Core::RemoteConnectionMode>(std::clamp(m_settingsViewModel.ConnectionModeIndex(), 0, 3));
             m_settingsModel.CloseToTray = m_settingsViewModel.CloseToTray();
+            m_settingsModel.ConfirmRemoteWindowClose = m_settingsViewModel.ConfirmRemoteWindowClose();
             m_settingsModel.HideToTrayOnMinimize = m_settingsViewModel.HideToTrayOnMinimize();
             m_settingsModel.AllowRemoteControl = m_settingsViewModel.AllowRemoteControl();
             m_settingsModel.RequireApprovalDialog = m_settingsViewModel.RequireApproval();
@@ -5616,6 +5617,7 @@ namespace winrt::Osmium::implementation
             m_settingsViewModel.AutoStart(::Osmium::Core::IsAutoStartEnabled());
             m_settingsViewModel.ServiceAutoStart(::Osmium::Core::IsServiceAutoStartEnabled());
             m_settingsViewModel.CloseToTray(m_settingsModel.CloseToTray);
+            m_settingsViewModel.ConfirmRemoteWindowClose(m_settingsModel.ConfirmRemoteWindowClose);
             m_settingsViewModel.HideToTrayOnMinimize(m_settingsModel.HideToTrayOnMinimize);
             m_settingsViewModel.ShowSameAccountDevicesInSidebar(m_settingsModel.ShowSameAccountDevicesInSidebar);
             m_settingsViewModel.ShowLocalDeviceInSidebar(m_settingsModel.ShowLocalDeviceInSidebar);

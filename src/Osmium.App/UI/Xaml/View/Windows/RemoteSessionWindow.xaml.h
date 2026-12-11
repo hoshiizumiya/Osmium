@@ -33,6 +33,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ShowConnectionFailure(hstring const& message);
         void CancelConnection_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void SetBossKeyHidden(bool hidden);
+        void ConfigureCloseConfirmation(std::function<bool()> enabled,
+            std::function<Microsoft::UI::Xaml::ElementTheme()> mainWindowTheme);
         void SetBossKeyController(::Osmium::Core::BossKeyController* controller) noexcept;
         winrt::event_token RemoteTerminalRequested(
             winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
@@ -95,6 +97,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void DisplayTab_PointerExited(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
 
     private:
+        void OnWindowClosing(Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args);
+        winrt::fire_and_forget ConfirmWindowClose();
+        void CloseWithoutConfirmation();
+        std::function<bool()> m_confirmCloseEnabled;
+        std::function<Microsoft::UI::Xaml::ElementTheme()> m_mainWindowTheme;
+        bool m_closePromptPending{};
+        bool m_bypassCloseConfirmation{};
+
         struct SessionKeyboardHook;
         struct SessionKeyboardHookDeleter
         {

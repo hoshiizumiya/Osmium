@@ -175,6 +175,7 @@ export namespace Osmium::Core
         bool ApplyBackgroundToSecondaryWindows{ true };
         bool KeepAwake{ true };
         bool CloseToTray{};
+        bool ConfirmRemoteWindowClose{true};
         bool HideToTrayOnMinimize{};
         bool HostNotifyOnConnect{ true };
         bool HostFlashTaskbarOnConnect{ true };
