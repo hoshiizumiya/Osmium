@@ -8,7 +8,7 @@ export namespace Osmium::Core
     enum class AuxTransferType : std::uint8_t
     {
         ClipboardText = 1, ClipboardImage = 2, FileBatch = 3, DesktopWallpaper = 4,
-        FileClipboard = 5, PortMapping = 6, FileWorkspaceControl = 7, FileWorkspaceData = 8
+        FileClipboard = 5, PortMapping = 6, FileWorkspaceControl = 7, FileWorkspaceData = 8, ClipboardRaw = 10
     };
 
     inline constexpr std::size_t MaxDesktopWallpaperBytes = 512 * 1024;
@@ -33,12 +33,44 @@ export namespace Osmium::Core
         bool operator==(AuxFeatureConfig const&) const = default;
     };
 
+    using ClipboardSourceId = std::array<std::uint8_t, 16>;
+
+    struct AuxClipboardPeer final
+    {
+        ClipboardSourceId Source{};
+        std::uint8_t Capabilities{};
+        std::uint8_t Features{};
+        int LimitMiB{5};
+    };
+
     struct AuxFeatureState final
     {
         AuxFeatureConfig Local;
         std::optional<AuxFeatureConfig> Remote;
         std::uint32_t Sequence{};
         bool Controller{}, Stopped{}, HostAllowsFileTransfer{}, ConfigAcknowledged{};
+        std::optional<AuxClipboardPeer> ClipboardPeer;
+
+        bool CanExchangeRawClipboard() const noexcept
+        {
+            return !Stopped && ClipboardPeer && Local.SharedClipboardEnabled &&
+                (Remote ? Remote->SharedClipboardEnabled : Controller);
+        }
+
+        bool CanExchangeClipboardFiles() const noexcept
+        {
+            return CanExchangeRawClipboard() && (ClipboardPeer->Features & 2) != 0;
+        }
+
+        bool PeerAcceptsClipboardFiles() const noexcept
+        {
+            return CanExchangeClipboardFiles() && (ClipboardPeer->Capabilities & 64) != 0;
+        }
+
+        std::size_t ClipboardLimit() const noexcept
+        {
+            return static_cast<std::size_t>(std::min(Local.MaxClipboardMb, ClipboardPeer ? ClipboardPeer->LimitMiB : 5)) * 1024 * 1024;
+        }
 
         bool CanSendClipboard() const noexcept
         {
@@ -80,6 +112,7 @@ export namespace Osmium::Core
         AuxTransferRejectReason RejectReason{ AuxTransferRejectReason::None };
         std::optional<std::wstring> ErrorMessage;
         bool PasteReplayed{};
+        bool IsClipboardOperation{};
     };
 
     inline constexpr std::size_t AuxClipboardChunkPayloadSize = 1160;

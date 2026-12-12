@@ -4988,6 +4988,60 @@ Pairing code {2}</value>
   <data name="Xaml_Clipboard_and_file_transfer_Text.Text" xml:space="preserve">
     <value>Clipboard and file transfer</value>
   </data>
+  <data name="Session_ClipboardTooLarge" xml:space="preserve">
+    <value>Clipboard too large to paste</value>
+  </data>
+  <data name="Session_ClipboardStatusFmt" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Session_ClipboardSyncing" xml:space="preserve">
+    <value>Syncing clipboard</value>
+  </data>
+  <data name="Session_ClipboardFileTransferred" xml:space="preserve">
+    <value>Clipboard file data transferred</value>
+  </data>
+  <data name="Session_ClipboardSyncFailed" xml:space="preserve">
+    <value>Clipboard not synced</value>
+  </data>
+  <data name="Session_ClipboardFileAwaitingPaste" xml:space="preserve">
+    <value>Clipboard files awaiting paste</value>
+  </data>
+  <data name="Session_ClipboardFileSyncing" xml:space="preserve">
+    <value>Transferring clipboard files</value>
+  </data>
+  <data name="Session_ClipboardFileSyncFailed" xml:space="preserve">
+    <value>Clipboard file transfer failed</value>
+  </data>
+  <data name="Xaml_SessionClipboardStatus.AutomationProperties.Name" xml:space="preserve">
+    <value>Clipboard sync status</value>
+  </data>
+  <data name="Xaml_SessionClipboardStatusLabel.Text" xml:space="preserve">
+    <value>Clipboard sync</value>
+  </data>
+  <data name="Xaml_SessionClipboardGroup.Text" xml:space="preserve">
+    <value>Clipboard</value>
+  </data>
+  <data name="Xaml_SessionShowClipboardStatus.Text" xml:space="preserve">
+    <value>Show clipboard sync status</value>
+  </data>
+  <data name="Session_ClipboardIdle" xml:space="preserve">
+    <value>Waiting for clipboard changes</value>
+  </data>
+  <data name="Session_ClipboardDisabled" xml:space="preserve">
+    <value>Clipboard sync is disabled</value>
+  </data>
+  <data name="Session_ClipboardDone" xml:space="preserve">
+    <value>Clipboard synced</value>
+  </data>
+  <data name="Session_ClipboardCancelled" xml:space="preserve">
+    <value>Clipboard sync cancelled</value>
+  </data>
+  <data name="Session_ClipboardToHost" xml:space="preserve">
+    <value>To host</value>
+  </data>
+  <data name="Session_ClipboardFromHost" xml:space="preserve">
+    <value>From host</value>
+  </data>
   <data name="Xaml_Clipboard_and_files_Text.Text" xml:space="preserve">
     <value>Clipboard and files</value>
   </data>

@@ -22,6 +22,8 @@ export namespace Osmium::Core
             std::string systemDisplay;
             std::string endReason;
             std::optional<AuxTransferProgress> transferProgress;
+            std::optional<AuxTransferProgress> clipboardOutgoing, clipboardIncoming;
+            std::uint64_t clipboardRevision{};
             std::uint64_t transferRevision{};
             // Signaling relay quota is per session; the client window reads it with the rest of this snapshot.
             // 中继码率上限属于单个会话，和该会话的统计快照一起交给窗口读取。
@@ -129,15 +131,26 @@ export namespace Osmium::Core
             }
             channel->SetProgressHandler([weak = weak_from_this()](AuxTransferProgress const& progress)
                                         {
-                                            if (progress.TransferType != AuxTransferType::FileBatch && progress.TransferType != AuxTransferType::FileWorkspaceData &&
-                                                progress.TransferType != AuxTransferType::ClipboardText && progress.TransferType != AuxTransferType::ClipboardImage) return;
+                                            const bool clipboard = progress.TransferType == AuxTransferType::ClipboardRaw ||
+                                                (progress.TransferType == AuxTransferType::FileClipboard && progress.IsClipboardOperation);
+                                            if (!clipboard && progress.TransferType != AuxTransferType::FileBatch &&
+                                                progress.TransferType != AuxTransferType::FileWorkspaceData) return;
                                             if (auto self = weak.lock())
                                             {
                                                 try
                                                 {
                                                     std::scoped_lock lock(self->snapshotMutex_);
-                                                    self->snapshot_.transferProgress = progress;
-                                                    ++self->snapshot_.transferRevision;
+                                                    if (clipboard)
+                                                    {
+                                                        auto& state = progress.IsOutgoing ? self->snapshot_.clipboardOutgoing : self->snapshot_.clipboardIncoming;
+                                                        state = progress;
+                                                        ++self->snapshot_.clipboardRevision;
+                                                    }
+                                                    else
+                                                    {
+                                                        self->snapshot_.transferProgress = progress;
+                                                        ++self->snapshot_.transferRevision;
+                                                    }
                                                 }
                                                 catch (...)
                                                 {

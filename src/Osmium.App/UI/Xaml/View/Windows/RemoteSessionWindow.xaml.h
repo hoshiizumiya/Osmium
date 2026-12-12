@@ -46,6 +46,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Video_SizeChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&);
         void SessionMenu_Opening(winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&);
         void SessionMenu_Closed(winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&);
+        void ClipboardStatusVisibility_Click(winrt::Windows::Foundation::IInspectable const&,
+                                             Microsoft::UI::Xaml::RoutedEventArgs const&);
         void AuxFeatures_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void MouseMode_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void ToggleCapture_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -143,6 +145,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void UpdateEffectiveFps();
         void ReleaseInput();
         void UpdateMouseCapture();
+        void UpdateClipboardStatus(::Osmium::Core::EmbeddedClientSession::Snapshot const&);
         void UpdateAuxFeatures(::Osmium::Core::EmbeddedClientSession::Snapshot const& snapshot);
         void ReleaseMouseCapture(bool pause = false);
         void ApplyRemoteCursor();
@@ -204,6 +207,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::chrono::steady_clock::time_point m_smartMouseReceived{};
         std::uint64_t m_smartMouseSequence{};
         std::uint64_t m_transferRevision{};
+        std::uint64_t m_clipboardStatusRevision{};
+        bool m_clipboardStatusEnabled{};
+        bool m_clipboardStatusShown{};
         std::chrono::steady_clock::time_point m_transferExpires{};
         std::map<int, winrt::Microsoft::UI::Input::InputCursor> m_cursorCache;
         winrt::Microsoft::UI::Input::InputCursor m_remoteCursorImage{ nullptr };

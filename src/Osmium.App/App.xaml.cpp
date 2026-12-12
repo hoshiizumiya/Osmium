@@ -274,7 +274,6 @@ namespace winrt::Osmium::implementation
                                         });
         m_captchaPresenter = std::make_unique<::Osmium::UI::Xaml::View::Windows::AccountChallengePresenter>(
             m_window.as<winrt::WinUI3Package::WindowEx>());
-        m_lastClipboardSequence = ::Osmium::Core::ClipboardService::SequenceNumber();
         m_clipboardSyncTimer = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
         m_clipboardSyncTimer.Interval(std::chrono::milliseconds(500));
         m_clipboardSyncTimer.IsRepeating(true);
@@ -507,55 +506,6 @@ namespace winrt::Osmium::implementation
     void App::SynchronizeClipboard()
     {
         if (m_remoteSessions) m_remoteSessions->PublishFileClipboardOffers();
-        if (!m_remoteSessions || m_activeClipboardSessionId.empty())
-        {
-            m_clipboardSyncSessionId.clear();
-            m_lastClipboardSequence = 0;
-            m_lastClipboardConfigSequence = 0;
-            return;
-        }
-        if (m_clipboardSyncSessionId != m_activeClipboardSessionId)
-        {
-            m_clipboardSyncSessionId = m_activeClipboardSessionId;
-            m_lastClipboardSequence = 0;
-            m_lastClipboardConfigSequence = 0;
-        }
-        const auto sessionId = m_activeClipboardSessionId;
-        const auto features = m_remoteSessions->ReadAuxFeatures(sessionId);
-        if (!features)
-        {
-            m_lastClipboardSequence = 0;
-            m_lastClipboardConfigSequence = 0;
-            return;
-        }
-        if (m_lastClipboardConfigSequence != features->Sequence)
-        {
-            m_lastClipboardConfigSequence = features->Sequence;
-            m_lastClipboardSequence = 0;
-        }
-        if (!features->CanSendClipboard() && !features->CanSendFiles()) return;
-        const auto sequence = ::Osmium::Core::ClipboardService::SequenceNumber();
-        if (!sequence || sequence == m_lastClipboardSequence ||
-            sequence == m_remoteSessions->LastRemoteClipboardSequence(sessionId)) return;
-        if (::Osmium::Core::ClipboardService::HasDropFiles())
-        {
-            // File batches are advertised first and staged only after the receiving user pastes the offer.
-            // 文件先发布 Offer；接收端按下 Ctrl+V 后才启动批次传输。
-            m_lastClipboardSequence = sequence;
-            return;
-        }
-        bool sent{};
-        if (features->CanSendClipboard())
-        {
-            if (auto text = ::Osmium::Core::ClipboardService::ReadText())
-                sent = m_remoteSessions->SendClipboardText(sessionId, *text);
-            else if (m_settingsModel.SharedClipboardSyncImages && ::Osmium::Core::ClipboardService::HasDibImage())
-            {
-                if (auto dib = ::Osmium::Core::ClipboardService::ReadDib(64 * 1024 * 1024))
-                    sent = m_remoteSessions->SendClipboardImage(sessionId, *dib);
-            }
-        }
-        if (sent) m_lastClipboardSequence = sequence;
     }
 
     void App::RefreshPortMappings()
@@ -1864,7 +1814,6 @@ namespace winrt::Osmium::implementation
         const auto primary = std::exchange(m_remoteSessionWindow, nullptr);
         const auto pending = std::exchange(m_pendingRemoteConnectionWindow, nullptr);
         m_activeClipboardSessionId.clear();
-        m_clipboardSyncSessionId.clear();
         m_remoteConnectionWindowPending = false;
         auto windows = std::move(m_clientSessionWindows);
         m_clientSessionWindows.clear();
@@ -5406,9 +5355,6 @@ namespace winrt::Osmium::implementation
                                                                                                                                              if (owner->m_activeClipboardSessionId == id)
                                                                                                                                              {
                                                                                                                                                  owner->m_activeClipboardSessionId.clear();
-                                                                                                                                                 owner->m_clipboardSyncSessionId.clear();
-                                                                                                                                                 owner->m_lastClipboardSequence = 0;
-                                                                                                                                                 owner->m_lastClipboardConfigSequence = 0;
                                                                                                                                              }
                                                                                                                                          }
                                                                                                                                          else owner->m_activeClipboardSessionId = id;
@@ -5422,7 +5368,6 @@ namespace winrt::Osmium::implementation
                                                                                                                                       if (owner->m_activeClipboardSessionId == id)
                                                                                                                                       {
                                                                                                                                           owner->m_activeClipboardSessionId.clear();
-                                                                                                                                          owner->m_clipboardSyncSessionId.clear();
                                                                                                                                       }
                                                                                                                                       const auto found = owner->m_clientSessionWindows.find(id);
                                                                                                                                       if (found != owner->m_clientSessionWindows.end() && found->second == sender)
@@ -5470,7 +5415,6 @@ namespace winrt::Osmium::implementation
                                                                                                              if (app->m_activeClipboardSessionId == id)
                                                                                                              {
                                                                                                                  app->m_activeClipboardSessionId.clear();
-                                                                                                                 app->m_clipboardSyncSessionId.clear();
                                                                                                              }
                                                                                                              if (app->m_activeConnectSessionId == id)
                                                                                                              {

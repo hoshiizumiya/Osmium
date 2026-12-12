@@ -104,13 +104,10 @@ export namespace Osmium::Core
         std::wstring LastExtendedDisplayError() const;
         void DisconnectExtendedDisplay(std::wstring_view sessionId, bool notifyPeer = true);
         std::optional<AuxFeatureState> ReadAuxFeatures(std::wstring_view sessionId) const;
-        bool SendClipboardText(std::wstring_view sessionId, std::wstring_view text);
-        bool SendClipboardImage(std::wstring_view sessionId, std::span<std::uint8_t const> dib);
         bool SendFiles(std::wstring_view sessionId, std::span<std::filesystem::path const> files);
         void PublishFileClipboardOffers();
         void SetClientSessionWindowHandle(std::wstring_view sessionId, std::uintptr_t handle);
         void RememberClientClipboardDeactivation(std::wstring_view sessionId);
-        std::uint32_t LastRemoteClipboardSequence(std::wstring_view sessionId) const;
         std::wstring WorkspaceSessionId(std::wstring_view targetDeviceId = {}) const;
         WorkspaceFolderPage ListWorkspace(std::wstring_view sessionId, std::wstring_view path, int offset = 0, std::stop_token cancellation = {});
         void CreateWorkspaceFolderRemote(std::wstring_view sessionId, std::wstring_view path, std::stop_token cancellation = {});

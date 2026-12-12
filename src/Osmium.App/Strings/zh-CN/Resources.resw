@@ -4988,6 +4988,60 @@
   <data name="Xaml_Clipboard_and_file_transfer_Text.Text" xml:space="preserve">
     <value>剪贴板和文件传输</value>
   </data>
+  <data name="Session_ClipboardTooLarge" xml:space="preserve">
+    <value>剪贴板过大，无法粘贴</value>
+  </data>
+  <data name="Session_ClipboardStatusFmt" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Session_ClipboardSyncing" xml:space="preserve">
+    <value>正在同步剪贴板</value>
+  </data>
+  <data name="Session_ClipboardFileTransferred" xml:space="preserve">
+    <value>剪贴板文件数据已传输</value>
+  </data>
+  <data name="Session_ClipboardSyncFailed" xml:space="preserve">
+    <value>剪贴板未同步</value>
+  </data>
+  <data name="Session_ClipboardFileAwaitingPaste" xml:space="preserve">
+    <value>剪贴板文件等待对方粘贴</value>
+  </data>
+  <data name="Session_ClipboardFileSyncing" xml:space="preserve">
+    <value>正在传输剪贴板文件</value>
+  </data>
+  <data name="Session_ClipboardFileSyncFailed" xml:space="preserve">
+    <value>剪贴板文件传输失败</value>
+  </data>
+  <data name="Xaml_SessionClipboardStatus.AutomationProperties.Name" xml:space="preserve">
+    <value>剪贴板同步状态</value>
+  </data>
+  <data name="Xaml_SessionClipboardStatusLabel.Text" xml:space="preserve">
+    <value>剪贴板同步状态</value>
+  </data>
+  <data name="Xaml_SessionClipboardGroup.Text" xml:space="preserve">
+    <value>剪贴板</value>
+  </data>
+  <data name="Xaml_SessionShowClipboardStatus.Text" xml:space="preserve">
+    <value>显示剪贴板同步状态</value>
+  </data>
+  <data name="Session_ClipboardIdle" xml:space="preserve">
+    <value>等待剪贴板变化</value>
+  </data>
+  <data name="Session_ClipboardDisabled" xml:space="preserve">
+    <value>剪贴板同步已关闭</value>
+  </data>
+  <data name="Session_ClipboardDone" xml:space="preserve">
+    <value>剪贴板已同步</value>
+  </data>
+  <data name="Session_ClipboardCancelled" xml:space="preserve">
+    <value>剪贴板同步已取消</value>
+  </data>
+  <data name="Session_ClipboardToHost" xml:space="preserve">
+    <value>发送到被控端</value>
+  </data>
+  <data name="Session_ClipboardFromHost" xml:space="preserve">
+    <value>从被控端接收</value>
+  </data>
   <data name="Xaml_Clipboard_and_files_Text.Text" xml:space="preserve">
     <value>剪贴板和文件</value>
   </data>

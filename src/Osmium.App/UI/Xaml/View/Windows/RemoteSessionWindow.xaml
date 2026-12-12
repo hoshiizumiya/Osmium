@@ -172,6 +172,23 @@
                 <Button x:Name="FullscreenCollapseButton" Width="34" Height="36" Padding="0" Visibility="Collapsed" Click="FullscreenCollapse_Click">
                     <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE70E;" FontSize="12" />
                 </Button>
+                <Button x:Name="ClipboardStatusButton" x:Uid="Xaml_SessionClipboardStatus" Height="38"
+                        VerticalAlignment="Top" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE77F;" FontSize="13" />
+                        <TextBlock x:Uid="Xaml_SessionClipboardStatusLabel" FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <StackPanel MinWidth="224" Spacing="6">
+                                <TextBlock x:Uid="Xaml_SessionClipboardStatusLabel" FontWeight="SemiBold" />
+                                <TextBlock x:Name="ClipboardStatusSummary" TextWrapping="Wrap" />
+                                <TextBlock x:Name="ClipboardOutgoingStatus" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <TextBlock x:Name="ClipboardIncomingStatus" TextWrapping="Wrap" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <Button x:Name="SessionMenuButton" VerticalAlignment="Top" Background="Transparent"
                         BorderThickness="0" Padding="0" IsTabStop="False" UseSystemFocusVisuals="False">
                     <Grid x:Name="SessionMenuTab" Height="38">
@@ -253,9 +270,10 @@
                                 <MenuFlyoutItem x:Uid="Xaml_Uninstall_host_drivers_Text" x:Name="UninstallHostDriversItem" Tag="5" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
                                 <ToggleMenuFlyoutItem x:Uid="Xaml_Privacy_screen_Text" IsEnabled="{x:Bind ViewModel.HostPrivacyAllowed, Mode=OneWay}" IsChecked="{x:Bind ViewModel.HostPrivacyActive, Mode=OneWay}" Click="PrivacyScreen_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem x:Uid="Xaml_Clipboard_and_files_Text" x:Name="ClipboardFilesMenu">
+                            <MenuFlyoutSubItem x:Uid="Xaml_SessionClipboardGroup" x:Name="ClipboardFilesMenu">
                                 <ToggleMenuFlyoutItem x:Uid="Xaml_Shared_clipboard_Text" x:Name="SharedClipboardItem" IsChecked="{x:Bind ViewModel.SharedClipboard, Mode=OneWay}" Click="AuxFeatures_Click" />
-                                <ToggleMenuFlyoutItem x:Uid="Xaml_FileTransfer_Title_Text" x:Name="FileTransferItem" IsChecked="{x:Bind ViewModel.FileTransfer, Mode=OneWay}" Click="AuxFeatures_Click" />
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_SessionShowClipboardStatus" x:Name="ShowClipboardStatusItem"
+                                                      IsChecked="True" Click="ClipboardStatusVisibility_Click" />
                             </MenuFlyoutSubItem>
                             <ToggleMenuFlyoutItem x:Uid="Xaml_Performance_overlay_Text" IsChecked="{x:Bind ViewModel.ShowStats, Mode=TwoWay}" />
                             <ToggleMenuFlyoutItem x:Name="NetworkOsdToggleItem" Click="NetworkOsdToggle_Click" />

@@ -11,8 +11,8 @@ export namespace Osmium::Core
         TransferChunk = 12, TransferAck = 13, TransferCancel = 14
     };
 
-    struct AuxFeatureConfigPacket final { std::uint32_t Sequence{}; AuxFeatureConfig Config; };
-    struct AuxFeatureConfigAckPacket final { std::uint32_t Sequence{}; bool HostAllowsFileTransfer{}; };
+    struct AuxFeatureConfigPacket final { std::uint32_t Sequence{}; AuxFeatureConfig Config; std::optional<AuxClipboardPeer> Clipboard; };
+    struct AuxFeatureConfigAckPacket final { std::uint32_t Sequence{}; bool HostAllowsFileTransfer{}; std::optional<AuxClipboardPeer> Clipboard; };
     struct AuxTransferStartPacket final
     {
         std::uint32_t TransferId{};
@@ -41,6 +41,7 @@ export namespace Osmium::Core
         std::uint32_t TransferId{}, BaseSequence{};
         std::uint64_t SackMask{};
         bool Complete{};
+        bool Superseded{};
     };
     struct AuxTransferCancelPacket final { std::uint32_t TransferId{}; AuxTransferRejectReason Reason{}; };
 
@@ -53,13 +54,15 @@ export namespace Osmium::Core
     std::uint64_t AuxTransferChunkCount(std::uint64_t totalBytes) noexcept;
     std::int64_t ExpandAuxTransferChunkIndex(std::uint32_t wireSequence, std::int64_t windowBase) noexcept;
     std::optional<AuxTransferMessage> DecodeAuxTransferPacket(std::span<std::byte const> bytes);
-    std::vector<std::byte> EncodeAuxFeatureConfigPacket(std::uint32_t sequence, AuxFeatureConfig const& config);
-    std::vector<std::byte> EncodeAuxFeatureConfigAckPacket(std::uint32_t sequence, bool hostAllowsFileTransfer);
+    std::vector<std::byte> EncodeAuxFeatureConfigPacket(std::uint32_t sequence, AuxFeatureConfig const& config,
+        std::optional<AuxClipboardPeer> const& clipboard = {});
+    std::vector<std::byte> EncodeAuxFeatureConfigAckPacket(std::uint32_t sequence, bool hostAllowsFileTransfer,
+        std::optional<AuxClipboardPeer> const& clipboard = {});
     std::vector<std::byte> EncodeAuxTransferStartPacket(AuxTransferStartPacket const& packet);
     std::vector<std::byte> EncodeAuxTransferStartAckPacket(std::uint32_t id, bool accepted, AuxTransferRejectReason reason);
     std::vector<std::byte> EncodeAuxTransferChunkPacket(std::uint32_t id, std::uint32_t sequence,
         std::span<std::byte const> payload);
     std::vector<std::byte> EncodeAuxTransferAckPacket(std::uint32_t id, std::uint32_t baseSequence,
-        std::uint64_t sackMask, bool complete);
+        std::uint64_t sackMask, bool complete, bool superseded = false);
     std::vector<std::byte> EncodeAuxTransferCancelPacket(std::uint32_t id, AuxTransferRejectReason reason);
 }
