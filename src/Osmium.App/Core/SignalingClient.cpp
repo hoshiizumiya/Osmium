@@ -134,6 +134,8 @@ namespace Osmium::Core
         Stop();
         const auto profile = settings.ReadLocalProfile();
         const auto powerProfile = CollectLocalPowerProfile(profile.hostAllowRemotePower);
+        const bool interactive = settings.IsInteractiveUserSession();
+        const bool files = interactive && settings.ReadSettings().AllowStandaloneFiles(profile.allowRemoteControl);
         {
             std::lock_guard lock(mutex_);
             serverUrl_ = profile.signalingServerOverride.empty() ? L"wss://api.osmiumremote.org" :
@@ -144,6 +146,8 @@ namespace Osmium::Core
             ltoken_ = ltoken;
             m_bypassProxy = profile.bypassLocalProxy;
             allowRemote_ = profile.allowRemoteControl;
+            interactiveUser_ = interactive;
+            allowStandaloneFiles_ = files;
             allowRemotePower_ = powerProfile.allowRemotePower;
             allowQuickLaunch_ = profile.hostAllowQuickLaunch;
             wolReady_ = powerProfile.wolReady;
@@ -397,7 +401,7 @@ namespace Osmium::Core
 
     void SignalingClient::SendConnectRequest(std::wstring_view sessionId, std::wstring_view targetDeviceId,
         std::wstring_view clientPublicKey, winrt::Windows::Data::Json::JsonArray const& candidates,
-        bool enableEncryption, bool sameAccountConnect, bool viewOnly, bool relayOnly)
+        bool enableEncryption, bool sameAccountConnect, bool viewOnly, bool relayOnly, bool fileTransferOnly)
     {
         using namespace winrt::Windows::Data::Json;
         std::wstring clientName;
@@ -421,13 +425,19 @@ namespace Osmium::Core
         request.Insert(L"ltoken", JsonValue::CreateStringValue(ltoken));
         request.Insert(L"sameAccountConnect", JsonValue::CreateBooleanValue(sameAccountConnect));
         request.Insert(L"viewOnly", JsonValue::CreateBooleanValue(viewOnly));
+        if (fileTransferOnly)
+        {
+            JsonObject profile;
+            profile.Insert(L"purpose", JsonValue::CreateStringValue(FileWorkspacePurpose));
+            request.Insert(L"requestedProfile", profile);
+        }
         request.Insert(L"relayOnly", JsonValue::CreateBooleanValue(relayOnly));
         SendJson(request.Stringify().c_str());
     }
 
     void SignalingClient::SendConnectAuth(std::wstring_view sessionId, std::wstring_view targetDeviceId,
         std::wstring_view authTagBase64, winrt::Windows::Data::Json::JsonArray const& candidates,
-        winrt::Windows::Data::Json::JsonArray const& audioCandidates)
+        winrt::Windows::Data::Json::JsonArray const& audioCandidates, bool fileWorkspace)
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject request;
@@ -438,10 +448,13 @@ namespace Osmium::Core
         request.Insert(L"candidates", candidates);
         request.Insert(L"audioCandidates", audioCandidates);
         auto caps = winrt::Windows::Data::Json::JsonArray{};
-        for (auto const capability : {L"kcp-v1", L"audio-sep-v2", L"community-relay-v2",
-             L"community-relay-queue", L"community-relay-recovery", L"community-relay-quality-v1",
-             L"community-relay-path-v1", L"community-relay-overlap-v1"})
-            caps.Append(JsonValue::CreateStringValue(capability));
+        if (!fileWorkspace)
+        {
+            for (auto const capability : {L"kcp-v1", L"audio-sep-v2", L"community-relay-v2",
+                 L"community-relay-queue", L"community-relay-recovery", L"community-relay-quality-v1",
+                 L"community-relay-path-v1", L"community-relay-overlap-v1"})
+                caps.Append(JsonValue::CreateStringValue(capability));
+        }
         request.Insert(L"transportCaps", caps);
         SendJson(request.Stringify().c_str());
     }
@@ -575,6 +588,7 @@ namespace Osmium::Core
                 std::lock_guard lock(mutex_);
                 authUpdatePending_ = false;
             }
+            if (ltoken.empty()) SendStatusIfNeeded();
         }
     }
 
@@ -726,28 +740,44 @@ namespace Osmium::Core
         SendJson(message.Stringify().c_str());
     }
 
-    void SignalingClient::UpdateStatus(bool allowRemote, bool allowRemotePower, bool allowQuickLaunch,
+    void SignalingClient::UpdateStatus(bool allowRemote, bool allowStandaloneFiles, bool allowRemotePower, bool allowQuickLaunch,
         std::wstring_view deviceName, std::vector<std::wstring> wolMacs,
         std::vector<std::wstring> wolBroadcasts, bool wolReady)
     {
-        using namespace winrt::Windows::Data::Json;
-        std::optional<JsonObject> message;
         {
             std::lock_guard lock(mutex_);
             allowRemote_ = allowRemote;
+            allowStandaloneFiles_ = interactiveUser_ && allowStandaloneFiles;
             allowRemotePower_ = allowRemotePower;
             allowQuickLaunch_ = allowQuickLaunch;
             deviceName_ = deviceName;
             wolMacs_ = std::move(wolMacs);
             wolBroadcasts_ = std::move(wolBroadcasts);
             wolReady_ = wolReady;
-            if (!connected_) return;
+            statusPending_ = true;
+        }
+        SendStatusIfNeeded();
+    }
+
+    void SignalingClient::SendStatusIfNeeded()
+    {
+        using namespace winrt::Windows::Data::Json;
+        std::lock_guard sendLock(statusSendMutex_);
+        std::optional<JsonObject> message;
+        {
+            std::lock_guard lock(mutex_);
+            if (!connected_ || registerInFlight_) return;
+            const bool files = allowStandaloneFiles_ && !ltoken_.empty() && m_accountAuthenticated;
+            if (!statusPending_ && advertisedStandaloneFiles_ == files) return;
+            advertisedStandaloneFiles_ = files;
+            statusPending_ = false;
 
             // Serialize one consistent status snapshot while protected; release mutex_ before SendJson takes socketMutex_.
             // 状态快照（status snapshot）避免并发设置更新拼出混合状态，也避免锁嵌套到网络发送。
             message.emplace();
             message->Insert(L"type", JsonValue::CreateStringValue(L"update_status"));
             message->Insert(L"allowRemote", JsonValue::CreateBooleanValue(allowRemote_));
+            message->Insert(L"allowStandaloneFiles", JsonValue::CreateBooleanValue(files));
             message->Insert(L"allowQuickLaunch", JsonValue::CreateBooleanValue(allowQuickLaunch_));
             message->Insert(L"deviceName", JsonValue::CreateStringValue(deviceName_));
             JsonObject power;
@@ -763,7 +793,7 @@ namespace Osmium::Core
             power.Insert(L"wolReady", JsonValue::CreateBooleanValue(allowRemotePower_ && wolReady_));
             message->Insert(L"powerProfile", power);
         }
-        if (message) SendJson(message->Stringify().c_str());
+        if (!SendJson(message->Stringify().c_str())) RequestReconnect();
     }
 
     std::wstring SignalingClient::RegistrationMessage()
@@ -786,6 +816,9 @@ namespace Osmium::Core
         message.Insert(L"supportsDeviceIdReassign", JsonValue::CreateBooleanValue(true));
         message.Insert(L"deviceName", JsonValue::CreateStringValue(deviceName_));
         message.Insert(L"allowRemote", JsonValue::CreateBooleanValue(allowRemote_));
+        advertisedStandaloneFiles_ = allowStandaloneFiles_ && !ltoken_.empty();
+        statusPending_ = false;
+        message.Insert(L"allowStandaloneFiles", JsonValue::CreateBooleanValue(advertisedStandaloneFiles_));
         message.Insert(L"allowQuickLaunch", JsonValue::CreateBooleanValue(allowQuickLaunch_));
         message.Insert(L"clientVersion", JsonValue::CreateStringValue(AppVersionInfo::Current()));
         message.Insert(L"osVersion", JsonValue::CreateStringValue(L"Windows"));
@@ -1032,6 +1065,7 @@ namespace Osmium::Core
                                 }
                                 if (serverReassigned) Log("Signaling server assigned a new device identity");
                                 Log("Registered with signaling server");
+                                SendStatusIfNeeded();
                                 RestoreSessionState();
                                 if (hasTokenChangedInFlight)
                                 {
@@ -1178,6 +1212,7 @@ namespace Osmium::Core
                                 if (accountAuthenticated) rejectedAuthDeviceId_.clear();
                             }
                             authChanged_.notify_all();
+                            SendStatusIfNeeded();
                             Log("Signaling account authentication updated");
                         }
                         else if (kind == L"account_devices_sync")
@@ -1195,6 +1230,7 @@ namespace Osmium::Core
                                 authUpdatePending_ = false;
                             }
                             authChanged_.notify_all();
+                            SendStatusIfNeeded();
                         }
                         else if (kind == L"account_revoked")
                         {
@@ -1207,6 +1243,7 @@ namespace Osmium::Core
                                 rejectedAuthDeviceId_.clear();
                             }
                             authChanged_.notify_all();
+                            SendStatusIfNeeded();
                             Log("Signaling server revoked the account session");
                         }
                         else if (kind == L"error")

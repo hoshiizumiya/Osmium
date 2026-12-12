@@ -4213,6 +4213,9 @@ Pairing code {2}</value>
   <data name="FileTransfer_Cancelled" xml:space="preserve">
     <value>Cancelled</value>
   </data>
+  <data name="FileTransfer_P2pRequired" xml:space="preserve">
+    <value>Could not establish a direct P2P connection. File transfer requires P2P.</value>
+  </data>
   <data name="FileTransfer_DirectDisconnected" xml:space="preserve">
     <value>The direct P2P link disconnected.</value>
   </data>
@@ -5929,6 +5932,33 @@ Pairing code {2}</value>
   </data>
   <data name="Xaml_FileTransfer_Enable_Content.Content" xml:space="preserve">
     <value>Enable transfer</value>
+  </data>
+  <data name="Xaml_Settings_Clipboard_Text.Text" xml:space="preserve">
+    <value>Clipboard</value>
+  </data>
+  <data name="Xaml_Settings_FileTransfer_Text.Text" xml:space="preserve">
+    <value>File transfer</value>
+  </data>
+  <data name="Xaml_Settings_StandaloneFileTransfer.Description" xml:space="preserve">
+    <value>File access follows remote control by default. Turning it on manually allows devices on this account to browse, upload and download files on all accessible drives even with remote control off. Turning it off ends standalone file sessions.</value>
+  </data>
+  <data name="Xaml_Settings_StandaloneFileTransfer.Title" xml:space="preserve">
+    <value>Allow independent file transfer</value>
+  </data>
+  <data name="FileTransfer_Connecting" xml:space="preserve">
+    <value>Connecting file channel…</value>
+  </data>
+  <data name="Xaml_FileTransfer_Retry.Content" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Xaml_FileTransfer_LocalPath.Header" xml:space="preserve">
+    <value>Local folder</value>
+  </data>
+  <data name="Xaml_FileTransfer_Volumes.PlaceholderText" xml:space="preserve">
+    <value>Drives</value>
+  </data>
+  <data name="Xaml_FileTransfer_RemoteVolumes.PlaceholderText" xml:space="preserve">
+    <value>Drives</value>
   </data>
   <data name="FileTransfer_Connected" xml:space="preserve">
     <value>Direct file transfer available</value>

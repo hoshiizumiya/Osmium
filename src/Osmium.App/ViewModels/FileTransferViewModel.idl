@@ -26,10 +26,13 @@ namespace Osmium.ViewModels
         String RemotePageLabel { get; };
         Boolean CanGoToPreviousRemotePage { get; };
         Boolean CanGoToNextRemotePage { get; };
+        Boolean CanGoToRemoteParent { get; };
         Windows.Foundation.Collections.IObservableVector<FileTransferEntryRow> WorkspaceEntries { get; };
         Windows.Foundation.Collections.IObservableVector<FileTransferEntryRow> LocalEntries { get; };
         Windows.Foundation.Collections.IObservableVector<String> SelectedLocalNames { get; };
         Windows.Foundation.Collections.IObservableVector<String> SelectedRemoteNames { get; };
+        Windows.Foundation.Collections.IObservableVector<String> LocalVolumes { get; };
+        Windows.Foundation.Collections.IObservableVector<String> RemoteVolumes { get; };
         String LocalPath { get; };
         String LocalStatus { get; };
         Boolean CanOpenLocal { get; };
@@ -39,7 +42,7 @@ namespace Osmium.ViewModels
         void UpdateLocalAccess(String path, String status, Boolean canOpen, Boolean canParent, Boolean canUploadSelection, Boolean canDownloadSelection);
         Windows.Foundation.Collections.IObservableVector<String> WorkspaceUploadFiles { get; };
         FileTransferEntryRow SelectedWorkspaceEntries;
-        void UpdateRemotePaging(String pageLabel, Boolean canGoPrevious, Boolean canGoNext);
+        void UpdateRemotePaging(String pageLabel, Boolean canGoPrevious, Boolean canGoNext, Boolean canGoParent);
         Windows.Foundation.Collections.IObservableVector<FileTransferJobRow> TransferQueue { get; };
         Int32 ParallelismIndex;
         Double BatchPercent { get; };

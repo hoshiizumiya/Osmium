@@ -107,7 +107,7 @@ namespace winrt::Osmium::ViewModels::implementation
             m_propertyChanged(*this, PropertyChangedEventArgs{L"CanClearFinished"});
     }
 
-    void FileTransferViewModel::UpdateRemotePaging(hstring const& pageLabel, bool canGoPrevious, bool canGoNext)
+    void FileTransferViewModel::UpdateRemotePaging(hstring const& pageLabel, bool canGoPrevious, bool canGoNext, bool canGoParent)
     {
         using Microsoft::UI::Xaml::Data::PropertyChangedEventArgs;
         if (m_remotePageLabel != pageLabel)
@@ -119,5 +119,7 @@ namespace winrt::Osmium::ViewModels::implementation
             m_propertyChanged(*this, PropertyChangedEventArgs{ L"CanGoToPreviousRemotePage" });
         if (std::exchange(m_canGoNext, canGoNext) != canGoNext)
             m_propertyChanged(*this, PropertyChangedEventArgs{ L"CanGoToNextRemotePage" });
+        if (std::exchange(m_canGoParent, canGoParent) != canGoParent)
+            m_propertyChanged(*this, PropertyChangedEventArgs{ L"CanGoToRemoteParent" });
     }
 }

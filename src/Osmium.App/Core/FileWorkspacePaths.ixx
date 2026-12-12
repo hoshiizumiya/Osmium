@@ -21,7 +21,12 @@ export namespace Osmium::Core
 
     bool IsPortableWorkspaceName(std::wstring_view name) noexcept;
     std::vector<std::wstring> SplitWorkspacePath(std::wstring_view path, bool allowEmpty = false);
+    std::wstring NormalizeRemoteWorkspacePath(std::wstring_view path);
+    std::wstring RemoteWorkspaceChildPath(std::wstring_view parent, std::wstring_view child);
     std::filesystem::path ResolveWorkspacePath(std::filesystem::path const& root, std::wstring_view relative,
         bool file = false, bool createDirectories = false);
+    std::filesystem::path ResolveStandaloneWorkspacePath(std::filesystem::path const& home, std::wstring_view requested,
+        bool file = false, bool createDirectories = false);
+    std::vector<std::filesystem::path> AvailableWorkspaceVolumes();
     std::vector<WorkspaceEntry> ReadWorkspaceDirectory(std::filesystem::path const& path);
 }

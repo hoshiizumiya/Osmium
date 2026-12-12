@@ -52,14 +52,16 @@ namespace Osmium::Core
     }
 
     FileWorkspaceHost::FileWorkspaceHost(std::filesystem::path root, SendControl sendControl,
-        SendFile sendFile, CancelTransfer cancelTransfer, WaitTransfer waitTransfer, Access canSend, Access canReceive)
-        : root_(std::move(root)), sendControl_(std::move(sendControl)), sendFile_(std::move(sendFile)),
+        SendFile sendFile, CancelTransfer cancelTransfer, WaitTransfer waitTransfer, Access canSend, Access canReceive,
+        bool standalone)
+        : root_(std::move(root)), standalone_(standalone), sendControl_(std::move(sendControl)), sendFile_(std::move(sendFile)),
           cancelTransfer_(std::move(cancelTransfer)), waitTransfer_(std::move(waitTransfer)),
           canSend_(std::move(canSend)), canReceive_(std::move(canReceive))
     {
         if (!sendControl_ || !sendFile_ || !cancelTransfer_ || !waitTransfer_ || !canSend_ || !canReceive_)
             throw std::invalid_argument("Invalid file workspace host callbacks");
-        std::filesystem::create_directories(root_);
+        if (standalone_) Resolve(L"");
+        else std::filesystem::create_directories(root_);
         const auto attributes = GetFileAttributesW(root_.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
             (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)) != 0)
@@ -68,8 +70,25 @@ namespace Osmium::Core
 
     FileWorkspaceHost::~FileWorkspaceHost() { Close(); }
 
+    std::filesystem::path FileWorkspaceHost::Resolve(std::wstring_view path, bool file, bool create) const
+    {
+        return standalone_ ? ResolveStandaloneWorkspacePath(root_, path, file, create)
+                           : ResolveWorkspacePath(root_, path, file, create);
+    }
+
+    void FileWorkspaceHost::RequireTransferSlotLocked(std::uint32_t id)
+    {
+        if (closed_) throw FileWorkspaceException("closed");
+        const auto now = std::chrono::steady_clock::now();
+        std::erase_if(grants_, [now](auto const& entry) { return entry.second.Expires <= now; });
+        std::erase_if(workers_, [](auto const& worker) { return worker.Finished->load(std::memory_order_acquire); });
+        constexpr std::size_t maxParallelFiles = 8;
+        if (grants_.size() + workers_.size() >= maxParallelFiles || grants_.contains(id) || outgoingTransfers_.contains(id))
+            throw FileWorkspaceException("busy");
+    }
+
     bool FileWorkspaceHost::SendReply(std::uint32_t id, std::wstring_view path, std::wstring_view error,
-        std::span<WorkspaceEntry const> entries, std::optional<int> next)
+        std::span<WorkspaceEntry const> entries, std::optional<int> next, bool listing)
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject reply;
@@ -91,6 +110,13 @@ namespace Osmium::Core
         if (next) reply.Insert(L"next", JsonValue::CreateNumberValue(*next));
         reply.Insert(L"canUpload", JsonValue::CreateBooleanValue(canReceive_()));
         reply.Insert(L"canDownload", JsonValue::CreateBooleanValue(canSend_()));
+        if (standalone_ && listing && error.empty())
+        {
+            const std::filesystem::path directory(path);
+            const auto parent = directory.parent_path();
+            if (parent != directory && !parent.empty())
+                reply.Insert(L"parent", JsonValue::CreateStringValue(parent.generic_wstring()));
+        }
         return sendControl_(Utf8(reply.Stringify().c_str()));
     }
 
@@ -111,7 +137,11 @@ namespace Osmium::Core
                 std::optional<std::uint32_t> transfer;
                 {
                     std::scoped_lock lock(mutex_);
-                    grants_.erase(id);
+                    if (auto grant = grants_.find(id); grant != grants_.end())
+                    {
+                        if (grant->second.Committing) grant->second.Cancelled = true;
+                        else grants_.erase(grant);
+                    }
                     if (auto found = outgoingTransfers_.find(id); found != outgoingTransfers_.end())
                     {
                         transfer = found->second;
@@ -121,23 +151,51 @@ namespace Osmium::Core
                 if (transfer) cancelTransfer_(*transfer);
                 return;
             }
+            if (standalone_ && op == L"roots")
+            {
+                using namespace winrt::Windows::Data::Json;
+                if (!canSend_() && !canReceive_()) throw FileWorkspaceException("denied");
+                JsonObject reply;
+                reply.Insert(L"id", JsonValue::CreateNumberValue(id));
+                reply.Insert(L"op", JsonValue::CreateStringValue(L"reply"));
+                JsonArray volumes;
+                for (const auto& volume : AvailableWorkspaceVolumes())
+                {
+                    JsonObject entry;
+                    entry.Insert(L"label", JsonValue::CreateStringValue(volume.root_name().native()));
+                    entry.Insert(L"path", JsonValue::CreateStringValue(volume.generic_wstring()));
+                    volumes.Append(entry);
+                }
+                reply.Insert(L"volumes", volumes);
+                sendControl_(Utf8(reply.Stringify().c_str()));
+                return;
+            }
             if (op == L"list")
             {
-                const auto directory = ResolveWorkspacePath(root_, relative, false, false);
+                if (standalone_ && !canSend_() && !canReceive_()) throw FileWorkspaceException("denied");
+                const auto directory = Resolve(relative);
                 const auto entries = ReadWorkspaceDirectory(directory);
                 const auto offset = static_cast<std::size_t>(JsonInteger(request, L"offset"));
                 if (offset > entries.size()) throw FileWorkspaceException("target");
                 const auto count = std::min<std::size_t>(24, entries.size() - offset);
                 const auto next = offset + count < entries.size() ? std::optional<int>(static_cast<int>(offset + count)) : std::nullopt;
                 const auto view = std::span<WorkspaceEntry const>(entries).subspan(offset, count);
-                SendReply(id, relative, {}, view, next);
+                SendReply(id, standalone_ ? directory.generic_wstring() : relative, {}, view, next, true);
                 return;
             }
             if (op == L"mkdir")
             {
                 if (!canReceive_()) throw FileWorkspaceException("denied");
-                CreateWorkspaceFolder(root_, relative);
-                SendReply(id, relative, {});
+                if (standalone_)
+                {
+                    const auto directory = Resolve(relative, false, true);
+                    SendReply(id, directory.generic_wstring(), {});
+                }
+                else
+                {
+                    CreateWorkspaceFolder(root_, relative);
+                    SendReply(id, relative, {});
+                }
                 return;
             }
             if (op == L"upload" || op == L"download")
@@ -146,42 +204,75 @@ namespace Osmium::Core
                 if (!(upload ? canReceive_() : canSend_())) throw FileWorkspaceException("denied");
                 const auto size = JsonInteger(request, L"size");
                 if (size < 0 || size > 8ll * 1024 * 1024 * 1024) throw FileWorkspaceException("size");
-                auto target = ResolveWorkspacePath(root_, relative, true, upload);
+                auto target = Resolve(relative, true, upload);
                 if (upload)
                 {
-                    auto parent = target.parent_path();
-                    target = ReserveWorkspaceDestination(parent, target.filename().native());
                     {
                         std::scoped_lock lock(mutex_);
-                        if (closed_ || grants_.size() >= 8 || grants_.contains(id)) throw FileWorkspaceException("busy");
+                        RequireTransferSlotLocked(id);
+                        std::vector<std::filesystem::path> reserved;
+                        reserved.reserve(grants_.size());
+                        for (const auto& entry : grants_) reserved.push_back(entry.second.Destination);
+                        target = ReserveWorkspaceDestination(target.parent_path(), target.filename().native(), reserved);
                         grants_.emplace(id, Grant{target, size, std::chrono::steady_clock::now() + std::chrono::seconds(25)});
                     }
-                    const auto remotePath = std::filesystem::relative(target, root_).generic_wstring();
-                    SendReply(id, remotePath, {});
+                    const auto remotePath = standalone_ ? target.generic_wstring()
+                        : std::filesystem::relative(target, root_).generic_wstring();
+                    try
+                    {
+                        if (!SendReply(id, remotePath, {})) throw FileWorkspaceException("transfer");
+                    }
+                    catch (...)
+                    {
+                        std::scoped_lock lock(mutex_);
+                        grants_.erase(id);
+                        throw;
+                    }
                     return;
                 }
                 const auto attributes = GetFileAttributesW(target.c_str());
                 if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)) != 0)
                     throw FileWorkspaceException("source");
                 if (std::filesystem::file_size(target) != static_cast<std::uint64_t>(size)) throw FileWorkspaceException("changed");
-                const auto transfer = sendFile_(target, size, id, target.filename().native());
-                if (!transfer) throw FileWorkspaceException("transfer");
+                std::uint32_t transfer{};
+                try
                 {
-                    std::scoped_lock lock(mutex_);
-                    if (closed_) { cancelTransfer_(transfer); throw FileWorkspaceException("closed"); }
-                    outgoingTransfers_[id] = transfer;
-                    workers_.emplace_back([this, id, transfer](std::stop_token stop)
                     {
-                        waitTransfer_(transfer, stop);
-                        std::scoped_lock workerLock(mutex_);
-                        if (auto found = outgoingTransfers_.find(id); found != outgoingTransfers_.end() && found->second == transfer)
-                            outgoingTransfers_.erase(found);
-                    });
+                        std::scoped_lock lock(mutex_);
+                        RequireTransferSlotLocked(id);
+                        const auto finished = std::make_shared<std::atomic_bool>(false);
+                        auto& worker = workers_.emplace_back();
+                        try
+                        {
+                            transfer = sendFile_(target, size, id, target.filename().native());
+                            if (!transfer) throw FileWorkspaceException("transfer");
+                            outgoingTransfers_.emplace(id, transfer);
+                            worker.Finished = finished;
+                            worker.Thread = std::jthread([this, id, transfer, finished](std::stop_token stop)
+                            {
+                                try { waitTransfer_(transfer, stop); }
+                                catch (...) { try { cancelTransfer_(transfer); } catch (...) {} }
+                                {
+                                    std::scoped_lock workerLock(mutex_);
+                                    if (auto found = outgoingTransfers_.find(id); found != outgoingTransfers_.end() && found->second == transfer)
+                                        outgoingTransfers_.erase(found);
+                                }
+                                finished->store(true, std::memory_order_release);
+                            });
+                        }
+                        catch (...)
+                        {
+                            workers_.pop_back();
+                            outgoingTransfers_.erase(id);
+                            throw;
+                        }
+                    }
+                    if (!SendReply(id, relative, {})) throw FileWorkspaceException("transfer");
                 }
-                if (!SendReply(id, relative, {}))
+                catch (...)
                 {
-                    cancelTransfer_(transfer);
-                    throw FileWorkspaceException("transfer");
+                    if (transfer) try { cancelTransfer_(transfer); } catch (...) {}
+                    throw;
                 }
                 return;
             }
@@ -198,7 +289,7 @@ namespace Osmium::Core
     {
         std::scoped_lock lock(mutex_);
         const auto found = grants_.find(grantId);
-        if (closed_ || found == grants_.end() || found->second.Size != size ||
+        if (closed_ || found == grants_.end() || found->second.Opened || found->second.Size != size ||
             std::chrono::steady_clock::now() >= found->second.Expires || !canReceive_()) return false;
         found->second.Opened = true;
         found->second.Expires = std::chrono::steady_clock::time_point::max();
@@ -212,49 +303,67 @@ namespace Osmium::Core
         {
             std::scoped_lock lock(mutex_);
             const auto found = grants_.find(grantId);
-            if (closed_ || found == grants_.end() || !found->second.Opened || found->second.Size != size ||
-                std::chrono::steady_clock::now() >= found->second.Expires) return false;
+            if (closed_ || found == grants_.end() || !found->second.Opened || found->second.Committing ||
+                found->second.Size != size) return false;
+            found->second.Committing = true;
             grant = found->second;
-            grants_.erase(found);
         }
-        try
+        const auto allowed = [this, grantId]
         {
             if (!canReceive_()) return false;
-            const auto relative = std::filesystem::relative(grant.Destination, root_).generic_wstring();
-            auto target = ResolveWorkspacePath(root_, relative, true, false);
-            if (std::filesystem::file_size(payload) != static_cast<std::uint64_t>(size)) return false;
-            std::ifstream input(payload, std::ios::binary);
-            WorkspaceFileSink sink(target, size, canReceive_);
-            std::array<std::byte, 128 * 1024> buffer{};
-            while (input)
+            std::scoped_lock lock(mutex_);
+            const auto found = grants_.find(grantId);
+            return !closed_ && found != grants_.end() && !found->second.Cancelled;
+        };
+        const auto delivered = [&]
+        {
+            try
             {
-                input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
-                const auto count = input.gcount();
-                if (count <= 0) break;
-                sink.Write(std::span<std::byte const>(buffer.data(), static_cast<std::size_t>(count)));
+                if (!allowed()) return false;
+                const auto relative = standalone_ ? grant.Destination.generic_wstring()
+                    : grant.Destination.lexically_relative(root_).generic_wstring();
+                if (relative.empty()) return false;
+                const auto target = Resolve(relative, true);
+                if (std::filesystem::file_size(payload) != static_cast<std::uint64_t>(size)) return false;
+                std::ifstream input(payload, std::ios::binary);
+                WorkspaceFileSink sink(target, size, allowed);
+                std::array<std::byte, 128 * 1024> buffer{};
+                while (input)
+                {
+                    input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
+                    const auto count = input.gcount();
+                    if (count <= 0) break;
+                    sink.Write(std::span<std::byte const>(buffer.data(), static_cast<std::size_t>(count)));
+                }
+                if (!input.eof()) return false;
+                input.close();
+                sink.Commit();
+                std::error_code ignored;
+                std::filesystem::remove(payload, ignored);
+                return true;
             }
-            if (!input.eof()) return false;
-            sink.Commit();
-            std::error_code ignored;
-            std::filesystem::remove(payload, ignored);
-            return true;
+            catch (...) { return false; }
+        }();
+        {
+            std::scoped_lock lock(mutex_);
+            grants_.erase(grantId);
         }
-        catch (...) { return false; }
+        return delivered;
     }
 
     void FileWorkspaceHost::Close() noexcept
     {
-        std::vector<std::uint32_t> transfers;
+        decltype(outgoingTransfers_) transfers;
+        decltype(workers_) workers;
         {
             std::scoped_lock lock(mutex_);
             if (closed_) return;
             closed_ = true;
             grants_.clear();
-            for (auto const& [request, transfer] : outgoingTransfers_) transfers.push_back(transfer);
-            outgoingTransfers_.clear();
-            for (auto& worker : workers_) worker.request_stop();
+            transfers.swap(outgoingTransfers_);
+            workers.swap(workers_);
         }
-        for (auto transfer : transfers) try { cancelTransfer_(transfer); } catch (...) { }
-        workers_.clear();
+        for (auto& worker : workers) worker.Thread.request_stop();
+        for (auto const& [request, transfer] : transfers) try { cancelTransfer_(transfer); } catch (...) {}
     }
 }

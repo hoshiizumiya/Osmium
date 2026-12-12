@@ -11,9 +11,36 @@ import Osmium.Core.LocalizationService;
 
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
-    FileTransferPage::FileTransferPage()
+    FileTransferPage::FileTransferPage() : FileTransferPage(winrt::Osmium::ViewModels::FileTransferViewModel{})
+    {
+    }
+
+    FileTransferPage::FileTransferPage(winrt::Osmium::ViewModels::FileTransferViewModel const& viewModel)
+        : m_viewModel(viewModel)
     {
         InitializeComponent();
+    }
+
+    void FileTransferPage::Path_KeyDown(winrt::Windows::Foundation::IInspectable const& sender,
+                                       Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args)
+    {
+        if (args.Key() != winrt::Windows::System::VirtualKey::Enter) return;
+        if (const auto input = sender.try_as<Microsoft::UI::Xaml::Controls::TextBox>())
+        {
+            args.Handled(true);
+            m_viewModel.RequestNamedAction(unbox_value<hstring>(input.Tag()) + input.Text());
+        }
+    }
+
+    void FileTransferPage::Volume_SelectionChanged(winrt::Windows::Foundation::IInspectable const& sender,
+                                                  Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)
+    {
+        if (const auto selector = sender.try_as<Microsoft::UI::Xaml::Controls::ComboBox>(); selector && selector.SelectedItem())
+        {
+            const auto path = unbox_value<hstring>(selector.SelectedItem());
+            selector.SelectedIndex(-1);
+            m_viewModel.RequestNamedAction(unbox_value<hstring>(selector.Tag()) + path);
+        }
     }
 
     void FileTransferPage::LocalCommand_Click(winrt::Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const&)

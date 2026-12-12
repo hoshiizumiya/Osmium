@@ -4213,6 +4213,9 @@
   <data name="FileTransfer_Cancelled" xml:space="preserve">
     <value>已取消</value>
   </data>
+  <data name="FileTransfer_P2pRequired" xml:space="preserve">
+    <value>无法建立 P2P 直连。文件传输仅支持 P2P。</value>
+  </data>
   <data name="FileTransfer_DirectDisconnected" xml:space="preserve">
     <value>P2P直连已断开。</value>
   </data>
@@ -5929,6 +5932,33 @@
   </data>
   <data name="Xaml_FileTransfer_Enable_Content.Content" xml:space="preserve">
     <value>开启文件传输</value>
+  </data>
+  <data name="Xaml_Settings_Clipboard_Text.Text" xml:space="preserve">
+    <value>剪贴板</value>
+  </data>
+  <data name="Xaml_Settings_FileTransfer_Text.Text" xml:space="preserve">
+    <value>文件传输</value>
+  </data>
+  <data name="Xaml_Settings_StandaloneFileTransfer.Description" xml:space="preserve">
+    <value>默认跟随远程协助开关。手动开启后，即使关闭远程协助，同账号设备仍可浏览、上传和下载系统权限允许访问的所有驱动器中的文件。关闭此开关会断开独立文件连接。</value>
+  </data>
+  <data name="Xaml_Settings_StandaloneFileTransfer.Title" xml:space="preserve">
+    <value>允许独立文件传输</value>
+  </data>
+  <data name="FileTransfer_Connecting" xml:space="preserve">
+    <value>正在连接文件通道…</value>
+  </data>
+  <data name="Xaml_FileTransfer_Retry.Content" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="Xaml_FileTransfer_LocalPath.Header" xml:space="preserve">
+    <value>本机目录</value>
+  </data>
+  <data name="Xaml_FileTransfer_Volumes.PlaceholderText" xml:space="preserve">
+    <value>磁盘</value>
+  </data>
+  <data name="Xaml_FileTransfer_RemoteVolumes.PlaceholderText" xml:space="preserve">
+    <value>磁盘</value>
   </data>
   <data name="FileTransfer_Connected" xml:space="preserve">
     <value>直连文件传输可用</value>

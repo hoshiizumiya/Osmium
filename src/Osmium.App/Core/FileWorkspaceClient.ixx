@@ -15,7 +15,8 @@ export namespace Osmium::Core
             std::function<void(std::int64_t)> const&, std::stop_token)>;
         using Access = std::function<bool()>;
 
-        FileWorkspaceClient(SendControl sendControl, SendFile sendFile, Access canSend, Access canReceive);
+        FileWorkspaceClient(SendControl sendControl, SendFile sendFile, Access canSend, Access canReceive,
+                            bool standalone = false);
         ~FileWorkspaceClient();
         FileWorkspaceClient(FileWorkspaceClient const&) = delete;
         FileWorkspaceClient& operator=(FileWorkspaceClient const&) = delete;
@@ -40,6 +41,7 @@ export namespace Osmium::Core
             std::int64_t Size{};
             std::function<void(std::int64_t)> Progress;
             std::shared_ptr<std::promise<std::filesystem::path>> Completion;
+            std::stop_token Cancellation;
             std::chrono::steady_clock::time_point Created{std::chrono::steady_clock::now()};
             bool Opened{};
         };
@@ -47,6 +49,7 @@ export namespace Osmium::Core
         winrt::Windows::Data::Json::JsonObject Request(std::uint32_t id,
             winrt::Windows::Data::Json::JsonObject request, std::stop_token cancellation);
         void SendCancel(std::uint32_t id) noexcept;
+        const bool standalone_;
         SendControl sendControl_;
         SendFile sendFile_;
         Access canSend_;

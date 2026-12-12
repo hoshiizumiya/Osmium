@@ -83,7 +83,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>OldStyle</DebugInformationFormat>
-      <AdditionalOptions>%(AdditionalOptions) /bigobj</AdditionalOptions>
+      <AdditionalOptions>%(AdditionalOptions) /bigobj /utf-8</AdditionalOptions>
       <WarningLevel>Level4</WarningLevel>
       <ExceptionHandling>Sync</ExceptionHandling>
       <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;DISABLE_XAML_GENERATED_MAIN;WINRT_ENABLE_LEGACY_COM;OSMIUM_VERSION=L"$(OsmiumVersion)";OSMIUM_GIT_BRANCH=L"$(OsmiumGitBranch)";OSMIUM_GIT_COMMIT_HASH=L"$(OsmiumGitCommitHash)";%(PreprocessorDefinitions)</PreprocessorDefinitions>

@@ -50,6 +50,7 @@ export namespace Osmium::Core
         void EnsureIdentity() const;
         std::filesystem::path const& DataDirectory() const noexcept { return dataDirectory_; }
         bool IsServiceHostMode() const noexcept { return serviceHostMode_; }
+        bool IsInteractiveUserSession() const noexcept;
         std::filesystem::path IdentityFilePath() const;
         void StageServiceIdentityForElevation() const;
         OsmiumSettings ReadSettings() const;

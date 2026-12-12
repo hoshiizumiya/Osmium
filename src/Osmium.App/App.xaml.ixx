@@ -67,7 +67,8 @@ export namespace winrt::Osmium::implementation
         void ResetWorkspaceListing();
         void OpenPeerFileWorkspace(std::wstring_view deviceId, std::wstring_view name);
         void RefreshWorkspaceConnection();
-        void EnableWorkspaceTransfer();
+        winrt::fire_and_forget ConnectWorkspace();
+        winrt::Microsoft::UI::WindowId WorkspacePickerWindow() const;
         std::wstring CurrentWorkspaceSessionId() const;
         bool CanBrowseWorkspace(std::wstring_view sessionId) const;
         bool CanUploadWorkspace(std::wstring_view sessionId) const;
@@ -387,7 +388,12 @@ export namespace winrt::Osmium::implementation
         std::uint32_t m_lastClipboardConfigSequence{};
         winrt::hstring m_deviceId;
         std::unordered_map<std::wstring, std::pair<bool, std::int64_t>> m_workspaceEntryTypes;
+        winrt::Microsoft::UI::Xaml::Window m_workspaceWindow{nullptr};
+        std::wstring m_workspaceConnectionId;
         std::wstring m_workspaceTargetDeviceId;
+        std::optional<std::wstring> m_workspaceParent;
+        bool m_workspaceConnectionFailed{}, m_workspaceConnecting{};
+        std::wstring m_workspaceConnectionError;
         std::wstring m_workspaceTargetName;
         std::wstring m_workspaceObservedSession;
         bool m_workspaceLoading{}, m_workspaceAttempted{}, m_workspaceCanUpload{}, m_workspaceCanDownload{};

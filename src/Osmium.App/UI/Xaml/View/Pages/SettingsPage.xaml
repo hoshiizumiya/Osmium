@@ -473,7 +473,7 @@
                             </controls:SettingsRowCard>
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Uid="Xaml_Clipboard_and_file_transfer_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <TextBlock x:Uid="Xaml_Settings_Clipboard_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                         <StackPanel>
                             <controls:SettingsRowCard x:Uid="Xaml_Share_clipboard_Title" IsGrouped="True" Glyph="&#xE77F;">
@@ -483,11 +483,13 @@
                             <controls:SettingsRowCard x:Uid="Xaml_Synchronize_clipboard_images_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.SharedClipboardImages, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
-                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Uid="Xaml_Allow_host_file_transfer_Title" IsGrouped="True" ShowIcon="False">
-                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowFileTransfer, Mode=TwoWay}" />
-                            </controls:SettingsRowCard>
                         </StackPanel>
+                    </Border>
+                    <TextBlock x:Uid="Xaml_Settings_FileTransfer_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <controls:SettingsRowCard x:Uid="Xaml_Settings_StandaloneFileTransfer" IsGrouped="True" Glyph="&#xE8B7;">
+                            <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.StandaloneFileTransferEnabled, Mode=TwoWay}" />
+                        </controls:SettingsRowCard>
                     </Border>
                     <TextBlock x:Uid="Xaml_Shell_Credentials_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
                     <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">

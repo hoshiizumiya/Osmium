@@ -66,8 +66,9 @@ export namespace Osmium::Core
         RemoteSessionCoordinator& operator=(RemoteSessionCoordinator const&) = delete;
 
         RemoteConnectResult Connect(std::wstring_view targetDeviceId, std::wstring_view accessCode,
-                                    bool viewOnly = false, bool relayOnly = false, bool sameAccountConnect = false);
-        void Cancel(std::wstring_view sessionId);
+                                    bool viewOnly = false, bool relayOnly = false, bool sameAccountConnect = false,
+                                    bool fileTransferOnly = false);
+        void Cancel(std::wstring_view sessionId, std::wstring const& error = {});
         void UpdateProfile(LocalProfile profile);
         void UpdateSessionVirtualDisplayAccount(std::wstring_view userId);
         void UpdateSettings(OsmiumSettings settings);
@@ -133,7 +134,7 @@ export namespace Osmium::Core
         void SetClientWindowHandler(std::function<bool(std::wstring const&)> handler);
         void StopClientSessions();
         bool HasClientSession(std::wstring_view id) const;
-        void SetClientFinishedHandler(std::function<void(std::wstring const&)> handler);
+        void SetClientFinishedHandler(std::function<void(std::wstring const&, std::wstring const&)> handler);
 
     private:
         struct PendingSession;
@@ -148,6 +149,9 @@ export namespace Osmium::Core
         bool HandleExtendedDisplayMessage(std::wstring_view type, winrt::Windows::Data::Json::JsonObject const& message);
         void RunExtendedDisplay(ExtendedDisplaySession& session, std::stop_token stop);
         void OnMessage(winrt::Windows::Data::Json::JsonObject const& message);
+        void RunStandaloneFileClient(std::shared_ptr<PendingSession> const& session);
+        void RunStandaloneFileHost(std::shared_ptr<PendingHostSession> const& session);
+        bool CanHostStandaloneFiles(std::wstring_view controllerUserId) const;
         void HandleChallenge(winrt::Windows::Data::Json::JsonObject const& message);
         void HandleBridgeReady(winrt::Windows::Data::Json::JsonObject const& message);
         void CompleteBridge(std::shared_ptr<PendingSession> session, std::wstring candidates, std::stop_token stop);
@@ -173,7 +177,7 @@ export namespace Osmium::Core
                                std::uint32_t* clipboardSequence = nullptr);
         std::shared_ptr<FileWorkspaceClient> WorkspaceClientForSession(std::wstring_view sessionId) const;
         void SetState(std::wstring state);
-        void NotifyClientFinished(std::wstring const& id);
+        void NotifyClientFinished(std::wstring const& id, std::wstring const& error = {});
 
         Engine& engine_;
         SignalingClient& signaling_;
@@ -189,6 +193,7 @@ export namespace Osmium::Core
         std::map<std::wstring, std::shared_ptr<PendingSession>, std::less<>> sessions_;
         std::map<std::wstring, std::shared_ptr<PendingHostSession>, std::less<>> hostSessions_;
         std::map<std::wstring, std::wstring, std::less<>> pendingIncomingHosts_;
+        std::set<std::wstring, std::less<>> pendingFileHosts_;
         std::vector<std::jthread> workers_;
         static constexpr std::size_t MaxLanClientSessions = 4;
         static constexpr std::size_t MaxExtendedDisplays = 8;
@@ -199,7 +204,7 @@ export namespace Osmium::Core
         std::wstring m_lastExtendedDisplayError;
         std::function<void(std::wstring const&)> stateHandler_;
         std::function<bool(std::wstring const&)> clientWindowHandler_;
-        std::function<void(std::wstring const&)> clientFinishedHandler_;
+        std::function<void(std::wstring const&, std::wstring const&)> clientFinishedHandler_;
         ApprovalHandler approvalHandler_;
         PortMappingApprovalHandler portMappingApprovalHandler_;
         ShellApprovalHandler shellApprovalHandler_;

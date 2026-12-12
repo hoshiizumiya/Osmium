@@ -432,6 +432,20 @@ namespace Osmium::Core
         SaveIdentity(identity, dataDirectory_ / L"osmium_identity.svc.dat", true);
     }
 
+    bool SettingsService::IsInteractiveUserSession() const noexcept
+    {
+        if (serviceHostMode_) return false;
+        static const bool interactive = []
+        {
+            DWORD session{};
+            USEROBJECTFLAGS flags{};
+            return ProcessIdToSessionId(GetCurrentProcessId(), &session) && session != 0 &&
+                GetUserObjectInformationW(GetProcessWindowStation(), UOI_FLAGS, &flags, sizeof(flags), nullptr) &&
+                (flags.dwFlags & WSF_VISIBLE) != 0;
+        }();
+        return interactive;
+    }
+
     LocalProfile SettingsService::ReadLocalProfile() const
     {
         auto identity = ReadEncryptedIdentity(IdentityFilePath());
@@ -514,6 +528,7 @@ namespace Osmium::Core
         READ_BOOL(CloseToTray); READ_BOOL(HideToTrayOnMinimize); READ_BOOL(HostNotifyOnConnect);
         READ_BOOL(HostFlashTaskbarOnConnect); READ_BOOL(HostLockWindowDuringRemote); READ_BOOL(HostLockScreenAfterSession);
         READ_BOOL(HostPopupWindowOnConnect); READ_BOOL(HostPopupWindowOnlyNonSameAccount);
+        READ_BOOL(StandaloneFileTransferEnabled); READ_BOOL(StandaloneFileTransferExplicitlyEnabled);
         READ_BOOL(HostAllowFileTransfer); READ_BOOL(HostAllowRemotePower); READ_BOOL(HostAllowQuickLaunch);
         READ_BOOL(EnableSharedClipboard); READ_BOOL(SharedClipboardSyncImages); READ_INT(SharedClipboardMaxSizeMb);
         READ_BOOL(EnableFileTransfer); READ_INT(FileTransferMaxSizeMb); READ_BOOL(AdvancedSettingsUnlocked);
@@ -719,6 +734,7 @@ namespace Osmium::Core
         WRITE_BOOL(CloseToTray); WRITE_BOOL(HideToTrayOnMinimize); WRITE_BOOL(HostNotifyOnConnect);
         WRITE_BOOL(HostFlashTaskbarOnConnect); WRITE_BOOL(HostLockWindowDuringRemote); WRITE_BOOL(HostLockScreenAfterSession);
         WRITE_BOOL(HostPopupWindowOnConnect); WRITE_BOOL(HostPopupWindowOnlyNonSameAccount);
+        WRITE_BOOL(StandaloneFileTransferEnabled); WRITE_BOOL(StandaloneFileTransferExplicitlyEnabled);
         WRITE_BOOL(HostAllowFileTransfer); WRITE_BOOL(HostAllowRemotePower); WRITE_BOOL(HostAllowQuickLaunch);
         WRITE_BOOL(EnableSharedClipboard); WRITE_BOOL(SharedClipboardSyncImages); WRITE_INT(SharedClipboardMaxSizeMb);
         WRITE_BOOL(EnableFileTransfer); WRITE_INT(FileTransferMaxSizeMb); WRITE_BOOL(AdvancedSettingsUnlocked);

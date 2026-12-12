@@ -11,6 +11,9 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct FileTransferPage : FileTransferPageT<FileTransferPage>
     {
         FileTransferPage();
+        explicit FileTransferPage(winrt::Osmium::ViewModels::FileTransferViewModel const& viewModel);
+        void Path_KeyDown(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&);
+        void Volume_SelectionChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
         void LocalCommand_Click(winrt::Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args);
         void LocalFiles_SelectionChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
         void RemoteFiles_SelectionChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);

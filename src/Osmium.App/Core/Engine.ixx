@@ -229,6 +229,22 @@ export namespace Osmium::Core
 #pragma warning(suppress : 4191)
             reinterpret_cast<decltype(&Osmium_ClearTransportRelaySendContext)>(address)(transport.handle, context);
         }
+        bool SendTransportPacket(Transport const& transport, std::uint8_t type, std::span<std::byte const> packet) const
+        {
+            return transport.handle && Export<decltype(&Osmium_TransportSendPacket)>("Osmium_TransportSendPacket")(
+                transport.handle, type, reinterpret_cast<std::uint8_t const*>(packet.data()),
+                static_cast<std::int32_t>(packet.size())) > 0;
+        }
+
+        std::int32_t ReceiveTransportPacket(Transport const& transport, std::uint8_t& type, std::span<std::byte> buffer,
+                                           std::int32_t timeoutMs, std::int32_t& size) const
+        {
+            if (!transport.handle) return -1;
+            return Export<decltype(&Osmium_TransportReceivePacket)>("Osmium_TransportReceivePacket")(
+                transport.handle, &type, reinterpret_cast<std::uint8_t*>(buffer.data()),
+                static_cast<std::int32_t>(buffer.size()), timeoutMs, &size);
+        }
+
         bool PushTransportRelayBatch(Transport const& transport, std::span<std::uint8_t const> bytes)
         {
             return transport.handle && !bytes.empty() && Export<decltype(&Osmium_PushTransportRelayBatch)>(
