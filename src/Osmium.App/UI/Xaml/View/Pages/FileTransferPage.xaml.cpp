@@ -13,6 +13,11 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
     FileTransferPage::FileTransferPage() = default;
 
+    FileTransferPage::FileTransferPage(::winrt::Osmium::ViewModels::FileTransferViewModel const& viewModel)
+        : m_viewModel(viewModel)
+    {
+    }
+
     void FileTransferPage::Path_KeyDown(winrt::Windows::Foundation::IInspectable const& sender,
                                        Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args)
     {

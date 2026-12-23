@@ -1742,6 +1742,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             Visibility::Visible : Visibility::Collapsed);
     }
 
+    void RemoteSessionWindow::ClipboardStatusVisibility_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (m_closed || !CanUseClipboard()) return;
+        UpdateClipboardVisibility();
+    }
+
     void RemoteSessionWindow::AuxFeatures_Click(IInspectable const&, RoutedEventArgs const&)
     {
         if (m_closed || !CanUseClipboard()) return;
@@ -1758,6 +1764,51 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         SaveProfile();
         ShowLocalizedHostNotice(clipboard || files ? L"Session_TransferOptionsUpdated" : L"Session_TransferOptionsDisabled");
         m_noticeExpires = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    }
+
+    void RemoteSessionWindow::UpdateClipboardStatus(Core::EmbeddedClientSession::Snapshot const& snapshot)
+    {
+        const bool enabled = m_viewModel.SharedClipboard();
+        if (m_clipboardStatusShown && m_clipboardStatusRevision == snapshot.clipboardRevision &&
+            enabled == m_clipboardStatusEnabled) return;
+        m_clipboardStatusShown = true;
+        m_clipboardStatusRevision = snapshot.clipboardRevision;
+        m_clipboardStatusEnabled = enabled;
+        using Core::LocalizationService;
+        ClipboardStatusSummary().Text(LocalizationService::GetString(enabled ? L"Session_ClipboardIdle" : L"Session_ClipboardDisabled"));
+        ClipboardStatusSummary().Visibility(!enabled || (!snapshot.clipboardOutgoing && !snapshot.clipboardIncoming) ?
+            Visibility::Visible : Visibility::Collapsed);
+        const auto update = [enabled](TextBlock const& row, std::optional<Core::AuxTransferProgress> const& progress)
+        {
+            row.Visibility(enabled && progress ? Visibility::Visible : Visibility::Collapsed);
+            if (!enabled || !progress) return;
+            using State = Core::AuxTransferState;
+            const bool files = progress->TransferType == Core::AuxTransferType::FileClipboard;
+            auto key = L"Session_ClipboardSyncing";
+            switch (progress->State)
+            {
+            case State::Started:
+                if (files) key = progress->IsOutgoing ? L"Session_ClipboardFileAwaitingPaste" : L"Session_ClipboardFileReady";
+                break;
+            case State::Progress: if (files) key = L"Session_ClipboardFileSyncing"; break;
+            case State::Completed: key = files ? L"Session_ClipboardFileTransferred" : L"Session_ClipboardDone"; break;
+            case State::Cancelled: key = L"Session_ClipboardCancelled"; break;
+            case State::Failed:
+            case State::Rejected:
+                key = progress->RejectReason == Core::AuxTransferRejectReason::TooLarge ? L"Session_ClipboardTooLarge" :
+                    files ? L"Session_ClipboardFileSyncFailed" : L"Session_ClipboardSyncFailed";
+                break;
+            }
+            std::wstring status = LocalizationService::GetString(key);
+            if (progress->State == State::Progress && progress->TotalBytes > 0)
+                status += std::format(L" · {:.0f}%", std::clamp(100.0 * progress->TransferredBytes / progress->TotalBytes, 0.0, 100.0));
+            const std::array args{
+                LocalizationService::GetString(progress->IsOutgoing ? L"Session_ClipboardToHost" : L"Session_ClipboardFromHost"),
+                std::move(status)};
+            row.Text(LocalizationService::Format(L"Session_ClipboardStatusFmt", args));
+        };
+        update(ClipboardOutgoingStatus(), snapshot.clipboardOutgoing);
+        update(ClipboardIncomingStatus(), snapshot.clipboardIncoming);
     }
 
     void RemoteSessionWindow::UpdateAuxFeatures(Core::EmbeddedClientSession::Snapshot const& snapshot)

@@ -932,7 +932,9 @@ namespace winrt::Osmium::implementation
             if (m_signaling)
             {
                 const auto power = ::Osmium::Core::CollectLocalPowerProfile(localProfile.hostAllowRemotePower);
-                m_signaling->UpdateStatus(localProfile.allowRemoteControl, localProfile.hostAllowInputControl, power.allowRemotePower, localProfile.hostAllowQuickLaunch,
+                m_signaling->UpdateStatus(localProfile.allowRemoteControl, localProfile.hostAllowInputControl,
+                                          m_settingsModel.AllowStandaloneFiles(localProfile.allowRemoteControl, localProfile.hostAllowInputControl),
+                                          power.allowRemotePower, localProfile.hostAllowQuickLaunch,
                                           localProfile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
             if (!hostSettingsLocked && m_settingsViewModel.ServiceAutoStart() != ::Osmium::Core::IsServiceAutoStartEnabled())

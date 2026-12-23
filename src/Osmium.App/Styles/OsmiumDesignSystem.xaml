@@ -279,8 +279,7 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <Style x:Key="OsmiumDeviceHeaderMenuPresenterStyle" TargetType="MenuFlyoutPresenter"
-           BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+    <Style x:Key="OsmiumDeviceHeaderMenuPresenterStyle" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}" TargetType="MenuFlyoutPresenter">
         <Setter Property="SystemBackdrop" Value="{x:Null}" />
         <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}" />
     </Style>

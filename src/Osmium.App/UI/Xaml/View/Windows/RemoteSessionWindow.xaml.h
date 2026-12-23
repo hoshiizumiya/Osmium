@@ -72,6 +72,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void SessionMenu_Opening(::winrt::Windows::Foundation::IInspectable const&, ::winrt::Windows::Foundation::IInspectable const&);
         void SessionMenu_Closed(::winrt::Windows::Foundation::IInspectable const&, ::winrt::Windows::Foundation::IInspectable const&);
         void AuxFeatures_Click(::winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void ClipboardStatusVisibility_Click(::winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void MouseMode_Click(::winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void ToggleCapture_Click(::winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Input_PointerEntered(::winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
@@ -281,6 +282,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::chrono::steady_clock::time_point m_smartMouseReceived{};
         std::uint64_t m_smartMouseSequence{};
         std::uint64_t m_transferRevision{};
+        std::uint64_t m_clipboardStatusRevision{};
+        bool m_clipboardStatusEnabled{};
+        bool m_clipboardStatusShown{};
         struct TransferPresentation
         {
             std::wstring Name;
