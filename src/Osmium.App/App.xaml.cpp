@@ -154,7 +154,7 @@ namespace winrt::Osmium::implementation
         try
         {
             const ::winrt::Microsoft::UI::Xaml::Window window = m_window.as<::winrt::WinUI3Package::WindowEx>().Window();
-            ::Osmium::Core::ResizeWindowWithDpi(m_window.AppWindow(), window, 1084, 760);
+            //::Osmium::Core::ResizeWindowWithDpi(m_window.AppWindow(), window, 1084, 760);
             ::Osmium::Core::CenterWindowOnScreen(m_window.AppWindow(), 1084, 760);
             ::Osmium::Helpers::WinUIWindowHelper::WindowHelper::SetWindowMinSize(window, 860, 600);
         }
