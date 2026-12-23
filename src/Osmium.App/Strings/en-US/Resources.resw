@@ -4816,7 +4816,7 @@ Pairing code {2}</value></data>
     <value>After each session</value>
   </data>
   <data name="Xaml_Allow_host_file_transfer_Title.Title" xml:space="preserve">
-    <value>Allow host file transfer</value>
+    <value>Allow clipboard file pasting during sessions</value>
   </data>
   <data name="Xaml_Allow_privacy_screen_Title.Title" xml:space="preserve">
     <value>Allow privacy screen</value>

@@ -203,6 +203,23 @@
                 <Button x:Name="FullscreenCollapseButton" Width="34" Height="36" Padding="0" Visibility="Collapsed" Click="FullscreenCollapse_Click">
                     <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE70E;" FontSize="12" />
                 </Button>
+                <Button x:Name="ClipboardStatusButton" x:Uid="Xaml_SessionClipboardStatus" Height="38"
+                        VerticalAlignment="Top" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE77F;" FontSize="13" />
+                        <TextBlock x:Uid="Xaml_SessionClipboardStatusLabel" FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <StackPanel MinWidth="224" Spacing="6">
+                                <TextBlock x:Uid="Xaml_SessionClipboardStatusLabel" FontWeight="SemiBold" />
+                                <TextBlock x:Name="ClipboardStatusSummary" TextWrapping="Wrap" />
+                                <TextBlock x:Name="ClipboardOutgoingStatus" TextWrapping="Wrap" Visibility="Collapsed" />
+                                <TextBlock x:Name="ClipboardIncomingStatus" TextWrapping="Wrap" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <Button x:Name="SessionMenuButton" VerticalAlignment="Top" Background="Transparent"
                         BorderThickness="0" Padding="0" IsTabStop="False" UseSystemFocusVisuals="False">
                     <Grid x:Name="SessionMenuTab" Height="38">

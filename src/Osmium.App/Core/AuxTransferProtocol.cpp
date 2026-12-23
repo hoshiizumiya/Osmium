@@ -27,8 +27,32 @@ namespace Osmium::Core
 
         bool IsTransferType(std::uint8_t value) noexcept
         {
-            return value >= static_cast<std::uint8_t>(AuxTransferType::ClipboardText) &&
-                value <= static_cast<std::uint8_t>(AuxTransferType::FileWorkspaceData);
+            return (value >= static_cast<std::uint8_t>(AuxTransferType::ClipboardText) &&
+                value <= static_cast<std::uint8_t>(AuxTransferType::FileWorkspaceData)) ||
+                value == static_cast<std::uint8_t>(AuxTransferType::ClipboardRaw);
+        }
+
+        std::optional<AuxClipboardPeer> ReadClipboardPeer(std::span<std::byte const> bytes, std::size_t offset)
+        {
+            if (bytes.size() < offset + 19) return {};
+            AuxClipboardPeer peer{};
+            peer.Capabilities = std::to_integer<std::uint8_t>(bytes[offset]);
+            peer.LimitMiB = std::to_integer<std::uint8_t>(bytes[offset + 1]);
+            if (peer.LimitMiB < 1 || peer.LimitMiB > 64) peer.LimitMiB = 5;
+            peer.Features = std::to_integer<std::uint8_t>(bytes[offset + 2]);
+            for (std::size_t index = 0; index < peer.Source.size(); ++index)
+                peer.Source[index] = std::to_integer<std::uint8_t>(bytes[offset + 3 + index]);
+            if (!(peer.Features & 8) || std::ranges::all_of(peer.Source, [](auto value) { return value == 0; })) return {};
+            return peer;
+        }
+
+        void AppendClipboardPeer(std::vector<std::byte>& bytes, std::optional<AuxClipboardPeer> const& clipboard)
+        {
+            if (!clipboard) return;
+            bytes.push_back(static_cast<std::byte>(clipboard->Capabilities));
+            bytes.push_back(static_cast<std::byte>(clipboard->LimitMiB));
+            bytes.push_back(static_cast<std::byte>(clipboard->Features));
+            for (const auto value : clipboard->Source) bytes.push_back(static_cast<std::byte>(value));
         }
 
         bool IsRejectReason(std::uint8_t value) noexcept
@@ -66,14 +90,14 @@ namespace Osmium::Core
         switch (kind)
         {
         case AuxTransferPacketKind::FeatureConfig:
-            if (bytes.size() != 12) return std::nullopt;
+            if (bytes.size() < 12 || bytes.size() > 64) return std::nullopt;
             return AuxFeatureConfigPacket{ReadLittleEndian<std::uint32_t>(bytes, 1),
                 {bytes[5] != std::byte{}, bytes[6] != std::byte{},
                     static_cast<FileTransferDirection>(std::to_integer<std::uint8_t>(bytes[7])),
-                    ReadLittleEndian<std::uint16_t>(bytes, 8), ReadLittleEndian<std::uint16_t>(bytes, 10)}};
+                    ReadLittleEndian<std::uint16_t>(bytes, 8), ReadLittleEndian<std::uint16_t>(bytes, 10)}, ReadClipboardPeer(bytes, 12)};
         case AuxTransferPacketKind::FeatureConfigAck:
-            if (bytes.size() != 6) return std::nullopt;
-            return AuxFeatureConfigAckPacket{ReadLittleEndian<std::uint32_t>(bytes, 1), bytes[5] != std::byte{}};
+            if (bytes.size() < 6 || bytes.size() > 64) return std::nullopt;
+            return AuxFeatureConfigAckPacket{ReadLittleEndian<std::uint32_t>(bytes, 1), bytes[5] != std::byte{}, ReadClipboardPeer(bytes, 6)};
         case AuxTransferPacketKind::TransferStart:
         {
             if (bytes.size() < 24) return std::nullopt;
@@ -111,7 +135,7 @@ namespace Osmium::Core
         case AuxTransferPacketKind::TransferAck:
             if (bytes.size() != 18) return std::nullopt;
             return AuxTransferAckPacket{ReadLittleEndian<std::uint32_t>(bytes, 1),
-                ReadLittleEndian<std::uint32_t>(bytes, 5), ReadLittleEndian<std::uint64_t>(bytes, 9), bytes[17] != std::byte{}};
+                ReadLittleEndian<std::uint32_t>(bytes, 5), ReadLittleEndian<std::uint64_t>(bytes, 9), (bytes[17] & std::byte{1}) != std::byte{}, (bytes[17] & std::byte{2}) != std::byte{}};
         case AuxTransferPacketKind::TransferCancel:
             if (bytes.size() != 6 || !IsRejectReason(std::to_integer<std::uint8_t>(bytes[5]))) return std::nullopt;
             return AuxTransferCancelPacket{ReadLittleEndian<std::uint32_t>(bytes, 1),
@@ -121,7 +145,8 @@ namespace Osmium::Core
         }
     }
 
-    std::vector<std::byte> EncodeAuxFeatureConfigPacket(std::uint32_t sequence, AuxFeatureConfig const& config)
+    std::vector<std::byte> EncodeAuxFeatureConfigPacket(std::uint32_t sequence, AuxFeatureConfig const& config,
+        std::optional<AuxClipboardPeer> const& clipboard)
     {
         std::vector<std::byte> bytes(12);
         bytes[0] = static_cast<std::byte>(AuxTransferPacketKind::FeatureConfig);
@@ -131,15 +156,18 @@ namespace Osmium::Core
         bytes[7] = static_cast<std::byte>(config.Direction);
         WriteLittleEndian<std::uint16_t>(bytes, 8, static_cast<std::uint16_t>(std::clamp(config.MaxFileTransferMb, 1, 8192)));
         WriteLittleEndian<std::uint16_t>(bytes, 10, static_cast<std::uint16_t>(std::clamp(config.MaxClipboardMb, 1, 64)));
+        AppendClipboardPeer(bytes, clipboard);
         return bytes;
     }
 
-    std::vector<std::byte> EncodeAuxFeatureConfigAckPacket(std::uint32_t sequence, bool hostAllowsFileTransfer)
+    std::vector<std::byte> EncodeAuxFeatureConfigAckPacket(std::uint32_t sequence, bool hostAllowsFileTransfer,
+        std::optional<AuxClipboardPeer> const& clipboard)
     {
         std::vector<std::byte> bytes(6);
         bytes[0] = static_cast<std::byte>(AuxTransferPacketKind::FeatureConfigAck);
         WriteLittleEndian<std::uint32_t>(bytes, 1, sequence);
         bytes[5] = static_cast<std::byte>(hostAllowsFileTransfer);
+        AppendClipboardPeer(bytes, clipboard);
         return bytes;
     }
 
@@ -187,14 +215,14 @@ namespace Osmium::Core
     }
 
     std::vector<std::byte> EncodeAuxTransferAckPacket(std::uint32_t id, std::uint32_t baseSequence,
-        std::uint64_t sackMask, bool complete)
+        std::uint64_t sackMask, bool complete, bool superseded)
     {
         std::vector<std::byte> bytes(18);
         bytes[0] = static_cast<std::byte>(AuxTransferPacketKind::TransferAck);
         WriteLittleEndian<std::uint32_t>(bytes, 1, id);
         WriteLittleEndian<std::uint32_t>(bytes, 5, baseSequence);
         WriteLittleEndian<std::uint64_t>(bytes, 9, sackMask);
-        bytes[17] = static_cast<std::byte>(complete);
+        bytes[17] = static_cast<std::byte>((complete ? 1 : 0) | (superseded ? 2 : 0));
         return bytes;
     }
 

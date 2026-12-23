@@ -585,9 +585,7 @@ export namespace winrt::Osmium::implementation
         bool m_localizationRefreshIncomplete{};
         std::chrono::steady_clock::time_point m_nextLanguageCheck{};
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_clipboardSyncTimer{ nullptr };
-        std::wstring m_activeClipboardSessionId, m_clipboardSyncSessionId;
-        std::uint32_t m_lastClipboardSequence{};
-        std::uint32_t m_lastClipboardConfigSequence{};
+        std::wstring m_activeClipboardSessionId;
         winrt::hstring m_deviceId;
         std::unordered_map<std::wstring, std::pair<bool, std::int64_t>> m_workspaceEntryTypes;
         winrt::Microsoft::UI::Xaml::Window m_workspaceWindow{nullptr};

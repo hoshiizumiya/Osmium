@@ -1,11 +1,13 @@
-﻿module;
+module;
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <wil/resource.h>
 
 module Osmium.Core.ClipboardService;
 import std;
 import winrt.Windows.Foundation;
+import winrt.Windows.Data.Json;
 import winrt.Windows.Graphics.Imaging;
 import winrt.Windows.Storage.Streams;
 
@@ -102,6 +104,487 @@ namespace Osmium::Core
             }
             return false;
         }
+    }
+
+    namespace
+    {
+        constexpr std::size_t RawHeader = 36;
+        constexpr std::size_t RawMetadataLimit = 32 * 1024;
+        constexpr std::size_t RawFormatLimit = 64;
+        constexpr std::size_t ClipboardHardLimit = 64 * 1024 * 1024;
+        constexpr std::wstring_view RegisteredPrefix = L"win32:registered:";
+
+        UINT OriginFormat() noexcept { return RegisterClipboardFormatW(L"Osmium Remote Clipboard"); }
+
+        struct PortableAlias { std::wstring_view Mime, Legacy; wchar_t const* Name; UINT Standard{}; };
+        constexpr PortableAlias Aliases[] = {
+            {L"image/png", L"win32:PNG", L"PNG"}, {L"image/jpeg", L"win32:JFIF", L"JFIF"},
+            {L"image/gif", L"win32:GIF", L"GIF"}, {L"image/tiff", L"win32:CF_TIFF", nullptr, CF_TIFF},
+            {L"image/tiff", L"win32:TIFF", L"TIFF"}, {L"text/rtf", L"win32:Rich Text Format", L"Rich Text Format"}
+        };
+
+        UINT AliasFormat(PortableAlias const& alias)
+        {
+            return alias.Standard ? alias.Standard : RegisterClipboardFormatW(alias.Name);
+        }
+
+        bool CleanIdentifier(std::wstring_view id)
+        {
+            return !id.empty() && id.size() <= 255 &&
+                !std::ranges::any_of(id, [](wchar_t ch) { return ch < 32 || (ch >= 127 && ch < 160); }) &&
+                winrt::to_string(winrt::hstring(id)).size() <= 255;
+        }
+
+        std::wstring Lower(std::wstring_view value)
+        {
+            std::wstring result(value);
+            for (auto& ch : result) if (ch >= L'A' && ch <= L'Z') ch += L'a' - L'A';
+            return result;
+        }
+
+        bool SafeMime(std::wstring_view id)
+        {
+            if (!CleanIdentifier(id)) return false;
+            auto media = Lower(id.substr(0, id.find(L';')));
+            while (!media.empty() && media.back() == L' ') media.pop_back();
+            if (media.starts_with(L"application/x-osmium-")) return false;
+            constexpr std::wstring_view excluded[] = {
+                L"text/uri-list", L"text/x-moz-url", L"text/x-moz-url-data", L"application/x-qt-windows-mime",
+                L"application/x-gnome-copied-files", L"application/x-kde-cutselection", L"application/x-kde4-urilist",
+                L"application/x-moz-file", L"application/x-java-file-list", L"application/vnd.portal.filetransfer",
+                L"application/vnd.portal.files", L"application/x-file-promise", L"application/x-file-list",
+                L"application/x-ole-object", L"application/x-windows-file-drop"
+            };
+            const auto slash = media.find(L'/');
+            return slash != std::wstring::npos && slash != 0 && slash + 1 < media.size() &&
+                media.find(L'/', slash + 1) == std::wstring::npos &&
+                std::ranges::all_of(media, [](wchar_t ch)
+                {
+                    return (ch >= L'a' && ch <= L'z') || (ch >= L'0' && ch <= L'9') ||
+                        std::wstring_view(L"!#$%&'*+-.^_|~/").find(ch) != std::wstring_view::npos;
+                }) && std::ranges::find(excluded, media) == std::end(excluded);
+        }
+
+        bool SafeRegisteredFormat(std::wstring_view name)
+        {
+            if (!CleanIdentifier(name) || name.find(L'/') != std::wstring_view::npos ||
+                name.front() == L' ' || name.back() == L' ' ||
+                winrt::to_string(winrt::hstring(name)).size() > 255 - RegisteredPrefix.size()) return false;
+            constexpr std::wstring_view excluded[] = {
+                L"filegroupdescriptor", L"filegroupdescriptorw", L"filecontents", L"filename", L"filenamew",
+                L"shell idlist array", L"shell object offsets", L"filenamemap", L"filenamemapw", L"preferred dropeffect",
+                L"performed dropeffect", L"logical performed dropeffect", L"paste succeeded", L"ole private data",
+                L"dataobject", L"link source", L"link source descriptor", L"uniformresourcelocator", L"uniformresourcelocatorw",
+                L"excludeclipboardcontentfrommonitorprocessing", L"canincludeinclipboardhistory", L"canuploadtocloudclipboard"
+            };
+            const auto lower = Lower(name);
+            return !lower.starts_with(L"osmium ") && std::ranges::find(excluded, lower) == std::end(excluded);
+        }
+
+        bool IsImage(std::wstring_view id)
+        {
+            return Lower(id).starts_with(L"image/") || id == L"win32:CF_DIB" || id == L"win32:CF_DIBV5" ||
+                std::ranges::any_of(Aliases, [id](auto const& a) { return a.Legacy == id && a.Mime.starts_with(L"image/"); });
+        }
+
+        std::wstring NativeId(UINT format)
+        {
+            if (format == UnicodeText) return L"win32:CF_UNICODETEXT";
+            if (format == Dib) return L"win32:CF_DIB";
+            if (format == DibV5) return L"win32:CF_DIBV5";
+            if (format == RegisterClipboardFormatW(L"HTML Format")) return L"win32:CF_HTML";
+            if (format == CF_TIFF) return L"image/tiff";
+            if (format < 0xc000) return {};
+            wchar_t name[256]{};
+            const int length = GetClipboardFormatNameW(format, name, static_cast<int>(std::size(name)));
+            if (length <= 0) return {};
+            const std::wstring_view value(name, length);
+            for (const auto& a : Aliases) if (a.Name && value == a.Name) return std::wstring(a.Mime);
+            if (SafeMime(value)) return std::wstring(value);
+            if (SafeRegisteredFormat(value)) return std::wstring(RegisteredPrefix) + name;
+            return {};
+        }
+
+        UINT ResolveNative(std::wstring const& id)
+        {
+            if (id == L"win32:CF_UNICODETEXT") return UnicodeText;
+            if (id == L"win32:CF_DIB") return Dib;
+            if (id == L"win32:CF_DIBV5") return DibV5;
+            if (id == L"win32:CF_HTML") return RegisterClipboardFormatW(L"HTML Format");
+            for (const auto& a : Aliases) if (id == a.Legacy) return AliasFormat(a);
+            if (id.starts_with(RegisteredPrefix))
+            {
+                const auto name = id.substr(RegisteredPrefix.size());
+                return SafeRegisteredFormat(name) ? RegisterClipboardFormatW(name.c_str()) : 0;
+            }
+            return SafeMime(id) ? RegisterClipboardFormatW(id.c_str()) : 0;
+        }
+
+        std::vector<std::uint8_t> UnicodeBytes(std::span<std::uint8_t const> utf8)
+        {
+            if (utf8.empty()) return {};
+            const auto input = reinterpret_cast<char const*>(utf8.data());
+            const int size = static_cast<int>(utf8.size());
+            const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input, size, nullptr, 0);
+            if (!count) return {};
+            std::wstring text(count + 1, L'\0');
+            if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input, size, text.data(), count)) return {};
+            const auto begin = reinterpret_cast<std::uint8_t const*>(text.data());
+            return {begin, begin + text.size() * sizeof(wchar_t)};
+        }
+
+        std::size_t HtmlOffset(std::string_view html, std::string_view label)
+        {
+            const auto position = html.substr(0, 512).find(label);
+            if (position == std::string_view::npos) return 0;
+            std::size_t offset{};
+            const auto begin = html.data() + position + label.size();
+            const auto result = std::from_chars(begin, html.data() + html.size(), offset);
+            return result.ec == std::errc{} ? offset : 0;
+        }
+
+        std::vector<std::uint8_t> WindowsHtml(std::span<std::uint8_t const> fragment)
+        {
+            constexpr std::string_view start = "<html><body><!--StartFragment-->";
+            constexpr std::string_view end = "<!--EndFragment--></body></html>";
+            constexpr std::string_view layout =
+                "Version:1.0\r\nStartHTML:{:010}\r\nEndHTML:{:010}\r\nStartFragment:{:010}\r\nEndFragment:{:010}\r\n";
+            constexpr int zero = 0;
+            const auto header = std::vformat(layout, std::make_format_args(zero, zero, zero, zero)).size();
+            const auto first = header + start.size();
+            const auto last = first + fragment.size();
+            const auto finish = last + end.size();
+            const auto text = std::vformat(layout, std::make_format_args(header, finish, first, last));
+            std::vector<std::uint8_t> result(text.begin(), text.end());
+            result.insert(result.end(), start.begin(), start.end());
+            result.insert(result.end(), fragment.begin(), fragment.end());
+            result.insert(result.end(), end.begin(), end.end());
+            result.push_back(0);
+            return result;
+        }
+
+        ClipboardSourceId GuidBytes(GUID const& id)
+        {
+            ClipboardSourceId result{};
+            for (unsigned i = 0; i < 4; ++i) result[i] = static_cast<std::uint8_t>(id.Data1 >> (24 - i * 8));
+            result[4] = static_cast<std::uint8_t>(id.Data2 >> 8);
+            result[5] = static_cast<std::uint8_t>(id.Data2);
+            result[6] = static_cast<std::uint8_t>(id.Data3 >> 8);
+            result[7] = static_cast<std::uint8_t>(id.Data3);
+            std::ranges::copy(id.Data4, result.begin() + 8);
+            return result;
+        }
+
+        ClipboardSourceId LoadClipboardSource()
+        {
+            GUID fresh{};
+            if (FAILED(CoCreateGuid(&fresh))) return {};
+            PWSTR path{};
+            if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &path))) return GuidBytes(fresh);
+            const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> directory(path, CoTaskMemFree);
+            const auto folder = std::filesystem::path(directory.get()) / L"Osmium";
+            std::filesystem::create_directories(folder);
+            const auto identity = folder / L"clipboard-source.uuid";
+            auto read = [&]() -> std::optional<ClipboardSourceId>
+            {
+                std::ifstream input(identity, std::ios::binary);
+                std::string text(36, '\0');
+                if (!input.read(text.data(), static_cast<std::streamsize>(text.size()))) return {};
+                const auto value = L"{" + std::wstring(text.begin(), text.end()) + L"}";
+                GUID guid{};
+                if (FAILED(CLSIDFromString(value.c_str(), &guid))) return {};
+                auto id = GuidBytes(guid);
+                return std::ranges::any_of(id, [](auto byte) { return byte != 0; }) ? std::optional{id} : std::nullopt;
+            };
+            if (auto id = read()) return *id;
+            wchar_t value[39]{};
+            if (StringFromGUID2(fresh, value, 39))
+            {
+                const auto temporary = folder / (L"clipboard-source." + std::wstring(value + 1, 36) + L".tmp");
+                auto cleanup = wil::scope_exit([&] { DeleteFileW(temporary.c_str()); });
+                const std::wstring_view characters(value + 1, 36);
+                const std::string text(characters.begin(), characters.end());
+                std::ofstream output(temporary, std::ios::binary);
+                output << text;
+                output.close();
+                if (output && MoveFileExW(temporary.c_str(), identity.c_str(), MOVEFILE_WRITE_THROUGH)) return GuidBytes(fresh);
+                if (auto id = read()) return *id;
+            }
+            return GuidBytes(fresh);
+        }
+
+        struct ClipboardHistory
+        {
+            std::mutex Mutex;
+            std::map<ClipboardSourceId, std::pair<std::uint64_t, std::uint64_t>> Latest;
+        };
+
+        ClipboardHistory& History()
+        {
+            static ClipboardHistory history;
+            return history;
+        }
+
+        bool Supersedes(ClipboardHistory const& history, ClipboardStamp const& stamp)
+        {
+            const auto found = history.Latest.find(stamp.Source);
+            return found != history.Latest.end() &&
+                (found->second.second == stamp.CopyId || found->second >= std::pair{stamp.CopiedAt, stamp.CopyId});
+        }
+
+        void Remember(ClipboardHistory& history, ClipboardStamp const& stamp)
+        {
+            if (history.Latest.size() >= 256 && !history.Latest.contains(stamp.Source)) history.Latest.erase(history.Latest.begin());
+            history.Latest[stamp.Source] = {stamp.CopiedAt, stamp.CopyId};
+        }
+    }
+
+    std::array<std::uint8_t, ClipboardStamp::Size> ClipboardStamp::Encode() const noexcept
+    {
+        std::array<std::uint8_t, Size> bytes{};
+        for (unsigned i = 0; i < 8; ++i)
+        {
+            bytes[i] = static_cast<std::uint8_t>(CopiedAt >> (i * 8));
+            bytes[24 + i] = static_cast<std::uint8_t>(CopyId >> (i * 8));
+        }
+        std::ranges::copy(Source, bytes.begin() + 8);
+        return bytes;
+    }
+
+    std::optional<ClipboardStamp> ClipboardStamp::Decode(std::span<std::uint8_t const> bytes) noexcept
+    {
+        if (bytes.size() < Size || bytes[7] >= 128) return {};
+        ClipboardStamp stamp{};
+        for (unsigned i = 0; i < 8; ++i)
+        {
+            stamp.CopiedAt |= static_cast<std::uint64_t>(bytes[i]) << (i * 8);
+            stamp.CopyId |= static_cast<std::uint64_t>(bytes[24 + i]) << (i * 8);
+        }
+        std::ranges::copy(bytes.subspan(8, 16), stamp.Source.begin());
+        if (std::ranges::all_of(stamp.Source, [](auto byte) { return byte == 0; })) return {};
+        return stamp;
+    }
+
+    ClipboardSourceId ClipboardService::SourceIdentity() noexcept
+    {
+        static const auto identity = []
+        {
+            try { return LoadClipboardSource(); }
+            catch (...) { GUID id{}; return SUCCEEDED(CoCreateGuid(&id)) ? GuidBytes(id) : ClipboardSourceId{}; }
+        }();
+        return identity;
+    }
+
+    ClipboardStamp ClipboardService::Stamp(std::uint32_t sequence) noexcept
+    {
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        return {static_cast<std::uint64_t>(std::max<std::int64_t>(0, now)), SourceIdentity(), sequence};
+    }
+
+    bool ClipboardService::HasRemoteOrigin() noexcept { return IsClipboardFormatAvailable(OriginFormat()) != FALSE; }
+
+    bool ClipboardService::HasRawImage() noexcept
+    {
+        return HasDibImage() || std::ranges::any_of(Aliases, [](auto const& a)
+        {
+            return a.Mime.starts_with(L"image/") &&
+                (IsClipboardFormatAvailable(AliasFormat(a)) || IsClipboardFormatAvailable(RegisterClipboardFormatW(a.Mime.data())));
+        });
+    }
+
+    bool ClipboardService::IsSuperseded(ClipboardStamp const& stamp)
+    {
+        auto& history = History();
+        const std::lock_guard lock(history.Mutex);
+        return Supersedes(history, stamp);
+    }
+
+    void ClipboardService::RememberRemoteCopy(ClipboardStamp const& stamp)
+    {
+        auto& history = History();
+        const std::lock_guard lock(history.Mutex);
+        if (!Supersedes(history, stamp)) Remember(history, stamp);
+    }
+
+    std::vector<std::byte> ClipboardService::ReadRaw(std::uint32_t expected, bool images, std::size_t limit, bool& oversized)
+    {
+        using namespace winrt::Windows::Data::Json;
+        oversized = false;
+        if (!OpenClipboardWithRetry(nullptr)) return {};
+        auto close = wil::scope_exit([] { CloseClipboard(); });
+        if (SequenceNumber() != expected || HasRemoteOrigin()) return {};
+        limit = std::min(limit, ClipboardHardLimit);
+        std::vector<std::pair<std::wstring, std::vector<std::uint8_t>>> formats;
+        std::set<std::wstring> seen;
+        std::size_t total{};
+        std::vector<std::uint8_t> bitmap;
+        std::wstring bitmapId;
+        auto append = [&](std::wstring id, std::span<std::uint8_t const> bytes, bool required)
+        {
+            if (bytes.empty() || seen.contains(id)) return;
+            if (formats.size() >= RawFormatLimit || bytes.size() > limit - total)
+            {
+                oversized |= required;
+                return;
+            }
+            total += bytes.size();
+            seen.insert(id);
+            formats.emplace_back(std::move(id), std::vector(bytes.begin(), bytes.end()));
+        };
+        for (UINT native = EnumClipboardFormats(0); native && !oversized; native = EnumClipboardFormats(native))
+        {
+            auto id = NativeId(native);
+            if (id.empty() || (!images && IsImage(id))) continue;
+            const auto handle = GetClipboardData(native);
+            if (!handle) continue;
+            const auto size = GlobalSize(handle);
+            if (!size) continue;
+            const auto data = static_cast<std::uint8_t const*>(GlobalLock(handle));
+            if (!data) continue;
+            auto unlock = wil::scope_exit([&] { GlobalUnlock(handle); });
+            auto bytes = std::span(data, size);
+            if (native == Dib || native == DibV5)
+            {
+                if (size <= ClipboardHardLimit && (bitmap.empty() || native == DibV5))
+                {
+                    bitmap.assign(bytes.begin(), bytes.end());
+                    bitmapId = id;
+                }
+                else if (bitmap.empty() && !seen.contains(L"image/png")) oversized = true;
+                continue;
+            }
+            if (native == UnicodeText && size >= sizeof(wchar_t))
+            {
+                const auto first = reinterpret_cast<wchar_t const*>(data);
+                const auto last = first + size / sizeof(wchar_t);
+                const auto end = std::find(first, last, L'\0');
+                if (end == last) continue;
+                bytes = bytes.first(static_cast<std::size_t>(end + 1 - first) * sizeof(wchar_t));
+            }
+            append(id, bytes, true);
+            if (oversized) break;
+            if (id == L"win32:CF_UNICODETEXT" && bytes.size() >= 2 && bytes.size() % 2 == 0)
+            {
+                const auto first = reinterpret_cast<wchar_t const*>(data);
+                const auto end = std::find(first, first + bytes.size() / 2, L'\0');
+                const auto utf8 = winrt::to_string(winrt::hstring(std::wstring_view(first, end)));
+                append(L"text/plain;charset=utf-8", {reinterpret_cast<std::uint8_t const*>(utf8.data()), utf8.size()}, false);
+            }
+            else if (id == L"win32:CF_HTML")
+            {
+                const std::string_view html(reinterpret_cast<char const*>(bytes.data()), bytes.size());
+                const auto start = HtmlOffset(html, "StartFragment:");
+                const auto end = HtmlOffset(html, "EndFragment:");
+                if (start > 0 && start < end && end <= html.size()) append(L"text/html", bytes.subspan(start, end - start), false);
+            }
+        }
+        if (oversized || SequenceNumber() != expected) return {};
+        close.release();
+        CloseClipboard();
+        if (!bitmap.empty())
+        {
+            if (!std::ranges::any_of(formats, [](auto const& format) { return IsImage(format.first); }))
+                if (auto png = ConvertDibToPng(bitmap); png && png->size() <= limit - total) append(L"image/png", *png, false);
+            const bool haveImage = std::ranges::any_of(formats, [](auto const& format) { return IsImage(format.first); });
+            append(std::move(bitmapId), bitmap, !haveImage);
+        }
+        if (oversized || formats.empty() || SequenceNumber() != expected) return {};
+        JsonArray manifest;
+        for (const auto& [id, bytes] : formats)
+        {
+            JsonArray item;
+            item.Append(JsonValue::CreateStringValue(id));
+            item.Append(JsonValue::CreateNumberValue(static_cast<double>(bytes.size())));
+            manifest.Append(item);
+        }
+        const auto metadata = winrt::to_string(manifest.Stringify());
+        if (metadata.size() > RawMetadataLimit) { oversized = true; return {}; }
+        std::vector<std::uint8_t> buffer(RawHeader + metadata.size() + total);
+        std::ranges::copy(Stamp(expected).Encode(), buffer.begin());
+        WriteU32(buffer, ClipboardStamp::Size, static_cast<std::uint32_t>(metadata.size()));
+        auto output = std::copy(metadata.begin(), metadata.end(), buffer.begin() + RawHeader);
+        for (const auto& [id, bytes] : formats) output = std::ranges::copy(bytes, output).out;
+        const auto bytes = std::as_bytes(std::span(buffer));
+        return {bytes.begin(), bytes.end()};
+    }
+
+    ClipboardWriteResult ClipboardService::WriteRaw(std::span<std::byte const> packet, std::uint32_t expected,
+        ClipboardSourceId const& peer, std::size_t limit, bool images, std::uint32_t* writtenSequence)
+    {
+        using enum ClipboardWriteResult;
+        using namespace winrt::Windows::Data::Json;
+        const auto bytes = std::span(reinterpret_cast<std::uint8_t const*>(packet.data()), packet.size());
+        if (bytes.size() <= RawHeader) return Unavailable;
+        const auto stamp = ClipboardStamp::Decode(bytes);
+        if (!stamp || stamp->Source != peer || stamp->Source == SourceIdentity()) return Unavailable;
+        const auto metadataSize = ReadU32(bytes, ClipboardStamp::Size);
+        if (metadataSize == 0 || metadataSize > RawMetadataLimit || metadataSize > bytes.size() - RawHeader) return Unavailable;
+        auto body = bytes.subspan(RawHeader + metadataSize);
+        if (body.size() > std::min(limit, ClipboardHardLimit)) return TooLarge;
+        JsonArray metadata{nullptr};
+        if (!JsonArray::TryParse(winrt::to_hstring(std::string_view(
+            reinterpret_cast<char const*>(bytes.data() + RawHeader), metadataSize)), metadata) ||
+            metadata.Size() == 0 || metadata.Size() > RawFormatLimit) return Unavailable;
+        std::map<UINT, std::vector<std::uint8_t>> nativeData;
+        std::set<std::wstring> seen;
+        std::span<std::uint8_t const> text, html, png;
+        std::vector<std::pair<UINT, std::span<std::uint8_t const>>> aliases;
+        for (const auto& value : metadata)
+        {
+            if (value.ValueType() != JsonValueType::Array) return Unavailable;
+            const auto item = value.GetArray();
+            if (item.Size() != 2 || item.GetAt(0).ValueType() != JsonValueType::String ||
+                item.GetAt(1).ValueType() != JsonValueType::Number) return Unavailable;
+            const auto id = std::wstring(item.GetStringAt(0));
+            const auto length = item.GetNumberAt(1);
+            if (!CleanIdentifier(id) || !seen.insert(id).second || !std::isfinite(length) ||
+                length < 1 || length > static_cast<double>(body.size()) || std::floor(length) != length) return Unavailable;
+            const auto payload = body.first(static_cast<std::size_t>(length));
+            body = body.subspan(payload.size());
+            if (!images && IsImage(id)) continue;
+            if ((id == L"image/png" || id == L"win32:PNG") && png.empty()) png = payload;
+            if ((id == L"text/plain" || id == L"text/plain;charset=utf-8") && text.empty()) text = payload;
+            if ((id == L"text/html" || id == L"text/html;charset=utf-8") && html.empty()) html = payload;
+            for (const auto& a : Aliases) if (id == a.Mime) aliases.emplace_back(AliasFormat(a), payload);
+            const auto format = ResolveNative(id);
+            if (!format) continue;
+            if ((format == UnicodeText && (payload.size() < 2 || payload.size() % 2 || payload[payload.size()-2] || payload.back())) ||
+                (format == Dib && payload.size() < 40) || (format == DibV5 && payload.size() < 124)) return Unavailable;
+            nativeData.try_emplace(format, payload.begin(), payload.end());
+        }
+        if (!body.empty()) return Unavailable;
+        const auto htmlFormat = RegisterClipboardFormatW(L"HTML Format");
+        if (!text.empty() && !nativeData.contains(UnicodeText))
+            if (auto encoded = UnicodeBytes(text); !encoded.empty()) nativeData.emplace(UnicodeText, std::move(encoded));
+        if (!html.empty() && htmlFormat && !nativeData.contains(htmlFormat)) nativeData.emplace(htmlFormat, WindowsHtml(html));
+        for (const auto& [format, data] : aliases) if (format) nativeData.try_emplace(format, data.begin(), data.end());
+        if (!png.empty() && !nativeData.contains(Dib) && !nativeData.contains(DibV5))
+            if (auto bitmap = ConvertPngToDib(png, ClipboardHardLimit); bitmap && !bitmap->empty())
+                nativeData.emplace(Dib, std::move(*bitmap));
+        if (nativeData.empty()) return Unavailable;
+        auto& history = History();
+        const std::lock_guard lock(history.Mutex);
+        if (Supersedes(history, *stamp) || SequenceNumber() != expected) return Superseded;
+        const auto owner = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0,
+                                           HWND_MESSAGE, nullptr, nullptr, nullptr);
+        if (!owner) return Unavailable;
+        auto destroyOwner = wil::scope_exit([owner] { DestroyWindow(owner); });
+        if (!OpenClipboardWithRetry(owner)) return Unavailable;
+        auto close = wil::scope_exit([] { CloseClipboard(); });
+        if (SequenceNumber() != expected) return Superseded;
+        if (!EmptyClipboard()) return Unavailable;
+        const auto encodedStamp = stamp->Encode();
+        if (!WriteClipboardFormat(OriginFormat(), encodedStamp)) return Unavailable;
+        for (const auto& [format, data] : nativeData)
+            if (!WriteClipboardFormat(format, data))
+            {
+                EmptyClipboard();
+                return Unavailable;
+            }
+        Remember(history, *stamp);
+        if (writtenSequence) *writtenSequence = SequenceNumber();
+        return Written;
     }
 
     std::uint32_t ClipboardService::SequenceNumber() noexcept

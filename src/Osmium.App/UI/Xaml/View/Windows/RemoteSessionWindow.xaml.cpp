@@ -312,7 +312,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         if (m_isLan)
         {
-            ClipboardFilesMenu().Visibility(Visibility::Collapsed);
             InstallHostDriversItem().Visibility(Visibility::Collapsed);
             UninstallHostDriversItem().Visibility(Visibility::Collapsed);
             AutomaticRelayFallbackItem().Visibility(Visibility::Collapsed);
@@ -321,11 +320,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         else
         {
-            ClipboardFilesMenu().Visibility(Visibility::Visible);
+            ClipboardStatusSummary().Text(Core::LocalizationService::GetString(L"Session_ClipboardIdle"));
+            FileTransferItem().Text(Core::LocalizationService::GetString(L"Session_FileTransferHeader"));
             InstallHostDriversItem().Visibility(Visibility::Visible);
             UninstallHostDriversItem().Visibility(Visibility::Visible);
             AutomaticRelayFallbackItem().Visibility(Visibility::Visible);
         }
+        UpdateClipboardVisibility();
         VsyncItem().IsChecked(m_profile.enableVsync);
         HdrItem().IsChecked(m_profile.enableHdr);
         YuvItem().IsChecked(m_profile.enableYuv444);
@@ -1306,8 +1307,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             saved.LocalMicDeviceId = to_hstring(m_profile.localMicDeviceId);
             if (rememberLocalMic) settings.PreferredLocalMicDeviceId = saved.LocalMicDeviceId;
             saved.DisplayIndex = m_savedDisplayIndex;
-            saved.SharedClipboard = m_viewModel.SharedClipboard();
-            saved.FileTransfer = m_viewModel.FileTransfer();
+            if (CanUseClipboard())
+            {
+                saved.SharedClipboard = m_viewModel.SharedClipboard();
+                saved.FileTransfer = m_viewModel.FileTransfer();
+            }
             saved.MouseMode = static_cast<Core::RemoteMouseMode>(m_profile.mouseMode);
             if (m_lastWindowPlacement) settings.RemoteSessionWindowSizes[m_session->DeviceId()] = *m_lastWindowPlacement;
             settings.PreferredMouseMode = static_cast<Core::RemoteMouseMode>(m_profile.mouseMode);
@@ -1371,6 +1375,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         if ((wasAllowed && !m_hostStatus.InputAllowed) || (!wasSecure && m_hostStatus.RequiresSecureDesktopInput())) ReleaseInput();
         m_viewModel.InputEnabled(m_hostStatus.InputAllowed && !m_session->ViewOnly());
+        if (wasAllowed != m_hostStatus.InputAllowed) UpdateClipboardVisibility();
         SyncKeyboardCapture();
         RefreshSecureDesktopText();
         if (actionChanged)
@@ -1724,9 +1729,22 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     }
 
 
+    bool RemoteSessionWindow::CanUseClipboard() const noexcept
+    {
+        return m_session && !m_isLan && !m_session->ViewOnly() && m_hostStatus.InputAllowed;
+    }
+
+    void RemoteSessionWindow::UpdateClipboardVisibility()
+    {
+        const bool allowed = CanUseClipboard();
+        ClipboardFilesMenu().Visibility(allowed ? Visibility::Visible : Visibility::Collapsed);
+        ClipboardStatusButton().Visibility(allowed && ShowClipboardStatusItem().IsChecked() ?
+            Visibility::Visible : Visibility::Collapsed);
+    }
+
     void RemoteSessionWindow::AuxFeatures_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        if (!m_session || m_isLan || m_closed) return;
+        if (m_closed || !CanUseClipboard()) return;
         const auto clipboard = SharedClipboardItem().IsChecked();
         const auto files = FileTransferItem().IsChecked();
         m_session->SetAuxFeatures(clipboard, files);
@@ -1748,6 +1766,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!features) return;
         m_viewModel.SharedClipboard(features->Local.SharedClipboardEnabled);
         m_viewModel.FileTransfer(features->Local.FileTransferEnabled);
+        UpdateClipboardStatus(snapshot);
         if (snapshot.transferRevision != m_transferRevision)
         {
             m_transferRevision = snapshot.transferRevision;
