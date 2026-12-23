@@ -17,7 +17,8 @@ export namespace Osmium::Core
         using Access = std::function<bool()>;
 
         FileWorkspaceHost(std::filesystem::path root, SendControl sendControl, SendFile sendFile,
-            CancelTransfer cancelTransfer, WaitTransfer waitTransfer, Access canSend, Access canReceive);
+            CancelTransfer cancelTransfer, WaitTransfer waitTransfer, Access canSend, Access canReceive,
+            bool standalone = false);
         ~FileWorkspaceHost();
         FileWorkspaceHost(FileWorkspaceHost const&) = delete;
         FileWorkspaceHost& operator=(FileWorkspaceHost const&) = delete;
@@ -34,11 +35,19 @@ export namespace Osmium::Core
             std::filesystem::path Destination;
             std::int64_t Size{};
             std::chrono::steady_clock::time_point Expires;
-            bool Opened{};
+            bool Opened{}, Committing{}, Cancelled{};
         };
+        struct DownloadWorker final
+        {
+            std::shared_ptr<std::atomic_bool> Finished;
+            std::jthread Thread;
+        };
+        void RequireTransferSlotLocked(std::uint32_t id);
         bool SendReply(std::uint32_t id, std::wstring_view path, std::wstring_view error,
-            std::span<WorkspaceEntry const> entries = {}, std::optional<int> next = std::nullopt);
+            std::span<WorkspaceEntry const> entries = {}, std::optional<int> next = std::nullopt, bool listing = false);
+        std::filesystem::path Resolve(std::wstring_view path, bool file = false, bool create = false) const;
         std::filesystem::path root_;
+        const bool standalone_;
         SendControl sendControl_;
         SendFile sendFile_;
         CancelTransfer cancelTransfer_;
@@ -48,7 +57,7 @@ export namespace Osmium::Core
         std::mutex mutex_;
         std::unordered_map<std::uint32_t, Grant> grants_;
         std::unordered_map<std::uint32_t, std::uint32_t> outgoingTransfers_;
-        std::vector<std::jthread> workers_;
+        std::vector<DownloadWorker> workers_;
         bool closed_{};
     };
 }

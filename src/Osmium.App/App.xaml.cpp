@@ -2717,7 +2717,9 @@ namespace winrt::Osmium::implementation
             {
                 const auto profile = service.ReadLocalProfile();
                 const auto power = ::Osmium::Core::CollectLocalPowerProfile(profile.hostAllowRemotePower);
-                m_signaling->UpdateStatus(profile.allowRemoteControl, profile.hostAllowInputControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
+                m_signaling->UpdateStatus(profile.allowRemoteControl, profile.hostAllowInputControl,
+                                          m_settingsModel.AllowStandaloneFiles(profile.allowRemoteControl, profile.hostAllowInputControl),
+                                          power.allowRemotePower, profile.hostAllowQuickLaunch,
                                           profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
         }
@@ -3688,9 +3690,9 @@ namespace winrt::Osmium::implementation
                                                                                                             }
                                                                                                         });
                                                          });
-                m_remoteSessions->SetClientFinishedHandler([weak = get_weak(), dispatcher](std::wstring const& id)
+                m_remoteSessions->SetClientFinishedHandler([weak = get_weak(), dispatcher](std::wstring const& id, std::wstring const& error)
                                                            {
-                                                               if (dispatcher) dispatcher.TryEnqueue([weak, id]
+                                                               if (dispatcher) dispatcher.TryEnqueue([weak, id, error]
                                                                                                      {
                                                                                                          if (auto app = weak.get(); app && !app->m_exiting)
                                                                                                          {
@@ -3704,6 +3706,13 @@ namespace winrt::Osmium::implementation
                                                                                                              {
                                                                                                                  app->m_activeConnectSessionId.clear();
                                                                                                                  app->m_remoteConnectViewModel.IsConnecting(false);
+                                                                                                             }
+                                                                                                             if (app->m_workspaceConnectionId == id)
+                                                                                                             {
+                                                                                                                 app->m_workspaceConnectionId.clear();
+                                                                                                                 app->m_workspaceConnectionFailed = true;
+                                                                                                                 app->m_workspaceConnectionError = error;
+                                                                                                                 app->RefreshWorkspaceConnection();
                                                                                                              }
                                                                                                              app->RefreshPeerDetails();
                                                                                                          }
@@ -3822,10 +3831,12 @@ namespace winrt::Osmium::implementation
                 RefreshSignalingAuthIfNeeded();
                 FetchStartupAnnouncements();
             }
-            else if (m_signaling->IsConnected())
+            else
             {
                 const auto power = ::Osmium::Core::CollectLocalPowerProfile(profile.hostAllowRemotePower);
-                m_signaling->UpdateStatus(profile.allowRemoteControl, profile.hostAllowInputControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
+                m_signaling->UpdateStatus(profile.allowRemoteControl, profile.hostAllowInputControl,
+                                          m_settingsModel.AllowStandaloneFiles(profile.allowRemoteControl, profile.hostAllowInputControl),
+                                          power.allowRemotePower, profile.hostAllowQuickLaunch,
                                           profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
             m_settingsModel = settings.ReadSettings();

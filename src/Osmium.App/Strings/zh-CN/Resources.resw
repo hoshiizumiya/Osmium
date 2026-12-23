@@ -4010,7 +4010,7 @@
     <value>远端 · {0}</value>
   </data>
   <data name="FileTransfer_ConnectFirst" xml:space="preserve">
-    <value>请先进入该设备的远程控制会话。</value>
+    <value>在设备列表中选择一台电脑，然后点击“文件传输”。</value>
   </data>
   <data name="FileTransfer_WaitForDirect" xml:space="preserve">
     <value>等待P2P直连。</value>
@@ -5902,6 +5902,33 @@
   </data>
   <data name="Xaml_FileTransfer_Enable_Content.Content" xml:space="preserve">
     <value>开启文件传输</value>
+  </data>
+  <data name="Xaml_Settings_Clipboard_Text.Text" xml:space="preserve">
+    <value>剪贴板</value>
+  </data>
+  <data name="Xaml_Settings_FileTransfer_Text.Text" xml:space="preserve">
+    <value>文件传输</value>
+  </data>
+  <data name="Xaml_Settings_StandaloneFileTransfer.Description" xml:space="preserve">
+    <value>默认仅在远程协助和键鼠控制都开启时允许文件传输。手动开启后，即使切换到仅观看或关闭远程协助，同账号设备仍可浏览、上传和下载文件。起始位置为用户文件夹，系统权限允许的所有就绪驱动器均可访问，包括新接入的外置盘和已映射的网络驱动器。关闭文件传输将断开独立文件连接并阻止新连接。</value>
+  </data>
+  <data name="Xaml_Settings_StandaloneFileTransfer.Title" xml:space="preserve">
+    <value>允许独立文件传输</value>
+  </data>
+  <data name="FileTransfer_Connecting" xml:space="preserve">
+    <value>正在连接文件通道…</value>
+  </data>
+  <data name="Xaml_FileTransfer_Retry.Content" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="Xaml_FileTransfer_LocalPath.Header" xml:space="preserve">
+    <value>本机目录</value>
+  </data>
+  <data name="Xaml_FileTransfer_Volumes.PlaceholderText" xml:space="preserve">
+    <value>磁盘</value>
+  </data>
+  <data name="Xaml_FileTransfer_RemoteVolumes.PlaceholderText" xml:space="preserve">
+    <value>磁盘</value>
   </data>
   <data name="FileTransfer_Connected" xml:space="preserve">
     <value>直连文件传输可用</value>

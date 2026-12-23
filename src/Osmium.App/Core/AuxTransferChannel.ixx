@@ -18,7 +18,9 @@ export namespace Osmium::Core
         using ClipboardRequestValidator = std::function<bool(std::uint32_t)>;
         using ProgressChanged = std::function<void(AuxTransferProgress const&)>;
 
-        explicit AuxTransferChannel(bool isController, SendRaw sendRaw);
+        enum class Mode { RemoteSession, StandaloneWorkspace };
+
+        explicit AuxTransferChannel(bool isController, SendRaw sendRaw, Mode mode = Mode::RemoteSession);
         ~AuxTransferChannel();
         AuxTransferChannel(AuxTransferChannel const&) = delete;
         AuxTransferChannel& operator=(AuxTransferChannel const&) = delete;
@@ -32,6 +34,7 @@ export namespace Osmium::Core
         void SetHostFileTransferPolicy(bool allowed) noexcept;
         void SendFeatureConfig(AuxFeatureConfig config);
         AuxFeatureState ReadFeatures() const;
+        bool IsStandaloneWorkspace() const noexcept { return workspaceOnly_; }
         std::uint32_t SendStream(AuxTransferType type, std::filesystem::path source,
                                  std::int64_t totalBytes, std::int32_t itemCount, std::wstring summaryName, std::uint32_t workspaceGrant = 0,
                                  std::function<void(std::int64_t)> progress = {});
@@ -64,15 +67,15 @@ export namespace Osmium::Core
         void ReceiveStart(AuxTransferStartPacket const& packet);
         void ReceiveChunk(AuxTransferChunkPacket const& packet);
         void RaiseProgress(AuxTransferProgress progress);
-        void CompleteOutgoing(std::uint32_t id, bool succeeded);
         bool SendPacket(std::vector<std::byte> const& packet) noexcept;
 
         const bool isController_;
+        const bool workspaceOnly_;
         SendRaw sendRaw_;
         mutable std::mutex mutex_;
         std::condition_variable_any changed_;
         std::unordered_map<std::uint32_t, std::unique_ptr<OutgoingTransfer>> outgoing_;
-        std::unordered_map<std::uint32_t, std::pair<bool, std::chrono::steady_clock::time_point>> completedOutgoing_;
+        std::unordered_map<std::uint32_t, std::pair<AuxTransferState, std::chrono::steady_clock::time_point>> completedOutgoing_;
         std::unordered_map<std::uint32_t, std::unique_ptr<IncomingTransfer>> incoming_;
         std::unordered_map<std::uint32_t, std::pair<std::uint64_t, std::chrono::steady_clock::time_point>> completedIncoming_;
         AuxFeatureConfig localConfig_;

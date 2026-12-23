@@ -34,6 +34,12 @@ namespace Osmium::Core
         {
             return GetFileAttributesW(path.c_str());
         }
+
+        bool IsAvailableWorkspaceVolume(std::filesystem::path const& path)
+        {
+            const auto type = GetDriveTypeW(path.c_str());
+            return type != DRIVE_UNKNOWN && type != DRIVE_NO_ROOT_DIR && TryAttributes(path) != INVALID_FILE_ATTRIBUTES;
+        }
     }
 
     bool IsPortableWorkspaceName(std::wstring_view name) noexcept
@@ -67,6 +73,26 @@ namespace Osmium::Core
         return parts;
     }
 
+    std::wstring NormalizeRemoteWorkspacePath(std::wstring_view path)
+    {
+        std::wstring normalized(path);
+        std::ranges::replace(normalized, L'\\', L'/');
+        const auto isDriveLetter = [](wchar_t ch) { return (ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z'); };
+        const auto rootLength = normalized.starts_with(L'/') ? 1u :
+            normalized.size() >= 3 && isDriveLetter(normalized[0]) && normalized[1] == L':' && normalized[2] == L'/' ? 3u : 0u;
+        while (normalized.size() > rootLength && normalized.ends_with(L'/')) normalized.pop_back();
+        SplitWorkspacePath(std::wstring_view(normalized).substr(rootLength), true);
+        return normalized;
+    }
+
+    std::wstring RemoteWorkspaceChildPath(std::wstring_view parent, std::wstring_view child)
+    {
+        auto path = std::wstring(parent);
+        if (!path.empty() && !path.ends_with(L'/') && !path.ends_with(L'\\')) path += L'/';
+        path += child;
+        return path;
+    }
+
     std::filesystem::path ResolveWorkspacePath(std::filesystem::path const& root, std::wstring_view relative,
         bool file, bool createDirectories)
     {
@@ -94,6 +120,36 @@ namespace Osmium::Core
         return path;
     }
 
+    std::filesystem::path ResolveStandaloneWorkspacePath(std::filesystem::path const& home,
+        std::wstring_view requested, bool file, bool createDirectories)
+    {
+        auto absolute = requested.empty() && !file && !createDirectories
+            ? home.generic_wstring() : std::wstring(requested);
+        std::ranges::replace(absolute, L'\\', L'/');
+        if (absolute.size() < 3 || absolute[1] != L':' || absolute[2] != L'/' ||
+            !(absolute[0] >= L'A' && absolute[0] <= L'Z') && !(absolute[0] >= L'a' && absolute[0] <= L'z'))
+            throw FileWorkspaceException("target");
+        const std::filesystem::path volume(absolute.substr(0, 3));
+        if (!IsAvailableWorkspaceVolume(volume)) throw FileWorkspaceException("target");
+        if (!file) while (absolute.size() > 3 && absolute.back() == L'/') absolute.pop_back();
+        auto path = ResolveWorkspacePath(volume, std::wstring_view(absolute).substr(3), file, createDirectories);
+        if (file && (absolute.size() == 3 || absolute.back() == L'/')) throw FileWorkspaceException("target");
+        return path;
+    }
+
+    std::vector<std::filesystem::path> AvailableWorkspaceVolumes()
+    {
+        std::vector<std::filesystem::path> volumes;
+        const auto drives = GetLogicalDrives();
+        for (unsigned i = 0; i < 26; ++i)
+        {
+            if (!(drives & (1u << i))) continue;
+            const std::filesystem::path path(std::wstring{static_cast<wchar_t>(L'A' + i), L':', L'\\'});
+            if (IsAvailableWorkspaceVolume(path)) volumes.push_back(path);
+        }
+        return volumes;
+    }
+
     std::vector<WorkspaceEntry> ReadWorkspaceDirectory(std::filesystem::path const& path)
     {
         std::vector<WorkspaceEntry> result;
@@ -104,10 +160,13 @@ namespace Osmium::Core
             if (!IsPortableWorkspaceName(name) || attributes == INVALID_FILE_ATTRIBUTES ||
                 (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE))) continue;
             const bool directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-            const auto modified = std::chrono::clock_cast<std::chrono::system_clock>(item.last_write_time());
-            const auto modifiedMs = std::chrono::duration_cast<std::chrono::milliseconds>(modified.time_since_epoch()).count();
-            const auto size = directory ? 0 : static_cast<std::int64_t>(item.file_size());
-            result.push_back({name, directory, size, modifiedMs});
+            std::error_code error;
+            const auto modified = item.last_write_time(error);
+            const auto modifiedMs = error ? 0 : std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::clock_cast<std::chrono::system_clock>(modified).time_since_epoch()).count();
+            const auto size = directory ? 0 : item.file_size(error);
+            if (!directory && (error || size > static_cast<std::uintmax_t>(std::numeric_limits<std::int64_t>::max()))) continue;
+            result.push_back({name, directory, static_cast<std::int64_t>(size), modifiedMs});
         }
         std::stable_sort(result.begin(), result.end(), [](auto const& a, auto const& b)
         {

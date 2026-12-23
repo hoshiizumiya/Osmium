@@ -48,8 +48,9 @@ namespace Osmium::Core
         }
     }
 
-    FileWorkspaceClient::FileWorkspaceClient(SendControl sendControl, SendFile sendFile, Access canSend, Access canReceive)
-        : sendControl_(std::move(sendControl)), sendFile_(std::move(sendFile)), canSend_(std::move(canSend)), canReceive_(std::move(canReceive))
+    FileWorkspaceClient::FileWorkspaceClient(SendControl sendControl, SendFile sendFile, Access canSend, Access canReceive,
+                                               bool standalone)
+        : standalone_(standalone), sendControl_(std::move(sendControl)), sendFile_(std::move(sendFile)), canSend_(std::move(canSend)), canReceive_(std::move(canReceive))
     {
         if (!sendControl_ || !sendFile_ || !canSend_ || !canReceive_) throw std::invalid_argument("Invalid workspace client callbacks");
     }
@@ -112,6 +113,7 @@ namespace Osmium::Core
 
     WorkspaceFolderPage FileWorkspaceClient::ListRemote(std::wstring_view path, int offset, std::stop_token cancellation)
     {
+        using namespace winrt::Windows::Data::Json;
         if (!canSend_() && !canReceive_()) throw FileWorkspaceException("denied");
         if (offset < 0) throw FileWorkspaceException("target");
         const auto id = AllocateId();
@@ -124,6 +126,23 @@ namespace Osmium::Core
         page.Path = ReadString(reply, L"path");
         page.CanUpload = reply.GetNamedBoolean(L"canUpload", false);
         page.CanDownload = reply.GetNamedBoolean(L"canDownload", false);
+        if (const auto parent = ReadString(reply, L"parent"); !parent.empty()) page.Parent = parent;
+        if (standalone_ && path.empty() && offset == 0)
+        {
+            JsonObject rootsRequest;
+            rootsRequest.Insert(L"op", JsonValue::CreateStringValue(L"roots"));
+            const auto roots = Request(AllocateId(), std::move(rootsRequest), cancellation);
+            if (auto volumes = roots.GetNamedArray(L"volumes", nullptr))
+                for (auto const& value : volumes)
+                {
+                    if (value.ValueType() != JsonValueType::Object) continue;
+                    const auto item = value.GetObject();
+                    auto location = ReadString(item, L"path");
+                    auto label = ReadString(item, L"label");
+                    if (!location.empty() && !label.empty())
+                        page.Volumes.emplace_back(std::move(label), std::move(location));
+                }
+        }
         if (reply.HasKey(L"next")) page.Next = static_cast<int>(ReadInteger(reply, L"next"));
         if (reply.HasKey(L"entries"))
         {
@@ -162,10 +181,14 @@ namespace Osmium::Core
         const auto reply = Request(id, std::move(request), cancellation);
         const auto destination = ReadString(reply, L"path");
         if (destination.empty()) throw FileWorkspaceException("target");
-        if (!sendFile_(source, size, id, progress, cancellation))
+        try
+        {
+            if (!sendFile_(source, size, id, progress, cancellation)) throw FileWorkspaceException("transfer");
+        }
+        catch (...)
         {
             SendCancel(id);
-            throw FileWorkspaceException("transfer");
+            throw;
         }
         if (progress) progress(size);
         return destination;
@@ -177,14 +200,18 @@ namespace Osmium::Core
         std::optional<std::wstring_view> destinationName)
     {
         if (!canReceive_() || size < 0 || size > 8ll * 1024 * 1024 * 1024) throw FileWorkspaceException("denied");
-        const auto parts = SplitWorkspacePath(source, false);
+        const auto path = standalone_ ? NormalizeRemoteWorkspacePath(source) : std::wstring(source);
+        const auto lastSlash = path.find_last_of(L'/');
+        const auto fileName = std::wstring_view(path).substr(lastSlash == std::wstring::npos ? 0 : lastSlash + 1);
+        if (!IsPortableWorkspaceName(fileName)) throw FileWorkspaceException("source");
+        if (!standalone_) SplitWorkspacePath(source);
         const auto id = AllocateId();
-        const auto destination = ReserveWorkspaceDestination(destinationFolder, destinationName.value_or(parts.back()));
+        const auto destination = ReserveWorkspaceDestination(destinationFolder, destinationName.value_or(fileName));
         auto completion = std::make_shared<std::promise<std::filesystem::path>>();
         auto future = completion->get_future();
         {
             std::scoped_lock lock(mutex_);
-            if (closed_ || !pendingFiles_.emplace(id, PendingFile{destination, size, std::move(progress), completion}).second)
+            if (closed_ || !pendingFiles_.emplace(id, PendingFile{destination, size, std::move(progress), completion, cancellation}).second)
                 throw FileWorkspaceException("busy");
         }
         winrt::Windows::Data::Json::JsonObject request;
@@ -245,7 +272,7 @@ namespace Osmium::Core
     {
         std::scoped_lock lock(mutex_);
         const auto found = pendingFiles_.find(grantId);
-        if (closed_ || found == pendingFiles_.end() || found->second.Size != size || !canReceive_()) return false;
+        if (closed_ || found == pendingFiles_.end() || found->second.Opened || found->second.Size != size || found->second.Cancellation.stop_requested() || !canReceive_()) return false;
         found->second.Opened = true;
         return true;
     }
@@ -268,17 +295,25 @@ namespace Osmium::Core
             if (!canReceive_() || std::filesystem::file_size(payload) != static_cast<std::uint64_t>(size))
                 throw FileWorkspaceException("transfer");
             std::ifstream input(payload, std::ios::binary);
-            WorkspaceFileSink sink(pending->Destination, size, canReceive_, pending->Progress);
+            WorkspaceFileSink sink(pending->Destination, size, [this]
+            {
+                {
+                    std::scoped_lock lock(mutex_);
+                    if (closed_) return false;
+                }
+                return canReceive_();
+            }, pending->Progress);
             std::array<std::byte, 128 * 1024> buffer{};
             while (input)
             {
                 input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
                 const auto count = input.gcount();
                 if (count <= 0) break;
-                sink.Write(std::span<std::byte const>(buffer.data(), static_cast<std::size_t>(count)));
+                sink.Write(std::span<std::byte const>(buffer.data(), static_cast<std::size_t>(count)), pending->Cancellation);
             }
             if (!input.eof()) throw FileWorkspaceException("source");
-            sink.Commit();
+            input.close();
+            sink.Commit(pending->Cancellation);
             std::error_code ignored;
             std::filesystem::remove(payload, ignored);
             if (pending->Progress) pending->Progress(size);

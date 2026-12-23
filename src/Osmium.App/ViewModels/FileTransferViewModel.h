@@ -40,11 +40,14 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring RemotePageLabel() const { return m_remotePageLabel; }
         bool CanGoToPreviousRemotePage() const noexcept { return m_canGoPrevious; }
         bool CanGoToNextRemotePage() const noexcept { return m_canGoNext; }
-        void UpdateRemotePaging(hstring const& pageLabel, bool canGoPrevious, bool canGoNext);
+        bool CanGoToRemoteParent() const noexcept { return m_canGoParent; }
+        void UpdateRemotePaging(hstring const& pageLabel, bool canGoPrevious, bool canGoNext, bool canGoParent);
         Entries WorkspaceEntries() const { return m_workspaceEntries; }
         Entries LocalEntries() const { return m_localEntries; }
         Strings SelectedLocalNames() const { return m_selectedLocalNames; }
         Strings SelectedRemoteNames() const { return m_selectedRemoteNames; }
+        Strings LocalVolumes() const { return m_localVolumes; }
+        Strings RemoteVolumes() const { return m_remoteVolumes; }
         hstring LocalPath() const { return m_localPath; }
         hstring LocalStatus() const { return m_localStatus; }
         bool CanOpenLocal() const noexcept { return m_canOpenLocal; }
@@ -92,11 +95,14 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_remotePageLabel;
         bool m_canGoPrevious{};
         bool m_canGoNext{};
+        bool m_canGoParent{};
         winrt::Osmium::ViewModels::PageActionViewModel m_actions;
         Entries m_workspaceEntries{single_threaded_observable_vector<Entry>()};
         Entries m_localEntries{single_threaded_observable_vector<Entry>()};
         Strings m_selectedLocalNames{single_threaded_observable_vector<hstring>()};
         Strings m_selectedRemoteNames{single_threaded_observable_vector<hstring>()};
+        Strings m_localVolumes{single_threaded_observable_vector<hstring>()};
+        Strings m_remoteVolumes{single_threaded_observable_vector<hstring>()};
         hstring m_localPath, m_localStatus;
         bool m_canOpenLocal{}, m_canGoLocalParent{}, m_canUploadLocalSelection{}, m_canDownloadSelection{};
         Entry m_selectedWorkspaceEntries{nullptr};

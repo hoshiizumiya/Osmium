@@ -211,6 +211,13 @@ export namespace Osmium::Core
         bool HostAllowQuickLaunch{};
         bool EnableSharedClipboard{};
         bool SharedClipboardSyncImages{ true };
+        // Older builds persisted true even when the user never touched the file switch.
+        bool StandaloneFileTransferEnabled{true};
+        bool StandaloneFileTransferExplicitlyEnabled{};
+        bool AllowStandaloneFiles(bool remoteAllowed, bool inputAllowed) const noexcept
+        {
+            return StandaloneFileTransferEnabled && ((remoteAllowed && inputAllowed) || StandaloneFileTransferExplicitlyEnabled);
+        }
         int SharedClipboardMaxSizeMb{ 8 };
         bool EnableFileTransfer{};
         FileTransferDirection FileTransferDirection{ FileTransferDirection::Bidirectional };

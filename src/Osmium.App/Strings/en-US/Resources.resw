@@ -4010,7 +4010,7 @@ Pairing code {2}</value></data>
     <value>Remote · {0}</value>
   </data>
   <data name="FileTransfer_ConnectFirst" xml:space="preserve">
-    <value>Connect to this device to transfer files.</value>
+    <value>Select a computer in the device list, then click “File transfer”.</value>
   </data>
   <data name="FileTransfer_WaitForDirect" xml:space="preserve">
     <value>Waiting for a direct P2P connection.</value>
@@ -5902,6 +5902,33 @@ Pairing code {2}</value></data>
   </data>
   <data name="Xaml_FileTransfer_Enable_Content.Content" xml:space="preserve">
     <value>Enable transfer</value>
+  </data>
+  <data name="Xaml_Settings_Clipboard_Text.Text" xml:space="preserve">
+    <value>Clipboard</value>
+  </data>
+  <data name="Xaml_Settings_FileTransfer_Text.Text" xml:space="preserve">
+    <value>File transfer</value>
+  </data>
+  <data name="Xaml_Settings_StandaloneFileTransfer.Description" xml:space="preserve">
+    <value>By default, file access requires both remote assistance and keyboard and mouse control. If you turn file access on manually, devices on this account can browse, upload and download files even in view-only mode or with remote assistance off. Access starts in your user folder and covers all ready drives, including newly connected and mapped network drives, subject to system permissions. Turning file access off ends standalone file sessions and blocks new ones.</value>
+  </data>
+  <data name="Xaml_Settings_StandaloneFileTransfer.Title" xml:space="preserve">
+    <value>Allow independent file transfer</value>
+  </data>
+  <data name="FileTransfer_Connecting" xml:space="preserve">
+    <value>Connecting file channel…</value>
+  </data>
+  <data name="Xaml_FileTransfer_Retry.Content" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Xaml_FileTransfer_LocalPath.Header" xml:space="preserve">
+    <value>Local folder</value>
+  </data>
+  <data name="Xaml_FileTransfer_Volumes.PlaceholderText" xml:space="preserve">
+    <value>Drives</value>
+  </data>
+  <data name="Xaml_FileTransfer_RemoteVolumes.PlaceholderText" xml:space="preserve">
+    <value>Drives</value>
   </data>
   <data name="FileTransfer_Connected" xml:space="preserve">
     <value>Direct file transfer available</value>

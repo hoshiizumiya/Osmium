@@ -31,22 +31,33 @@ namespace Osmium::Core
                 (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)) == 0;
         }
 
-        std::filesystem::path UniqueName(std::filesystem::path const& folder, std::wstring_view name)
+        std::filesystem::path UniqueName(std::filesystem::path const& folder, std::wstring_view name,
+                                         std::span<std::filesystem::path const> reserved)
         {
             if (!IsPortableWorkspaceName(name)) throw FileWorkspaceException("target");
+            const auto available = [reserved](std::filesystem::path const& candidate)
+            {
+                if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) return false;
+                const auto normalized = candidate.generic_wstring();
+                return std::ranges::none_of(reserved, [&](auto const& path)
+                {
+                    const auto other = path.generic_wstring();
+                    return CompareStringOrdinal(normalized.c_str(), -1, other.c_str(), -1, TRUE) == CSTR_EQUAL;
+                });
+            };
             auto candidate = folder / std::wstring(name);
-            if (GetFileAttributesW(candidate.c_str()) == INVALID_FILE_ATTRIBUTES) return candidate;
+            if (available(candidate)) return candidate;
 
             auto stem = std::filesystem::path(name).stem().native();
             auto extension = std::filesystem::path(name).extension().native();
             for (int index = 1; index < 10000; ++index)
             {
                 auto suffix = L" (" + std::to_wstring(index) + L")";
-                const auto reserved = suffix.size() + extension.size();
-                const auto maxStem = reserved >= 240 ? std::size_t{1} : 240 - reserved;
+                const auto suffixLength = suffix.size() + extension.size();
+                const auto maxStem = suffixLength >= 240 ? std::size_t{1} : 240 - suffixLength;
                 auto base = stem.substr(0, std::min(stem.size(), maxStem));
                 candidate = folder / (base + suffix + extension);
-                if (GetFileAttributesW(candidate.c_str()) == INVALID_FILE_ATTRIBUTES) return candidate;
+                if (available(candidate)) return candidate;
             }
             throw FileWorkspaceException("busy");
         }
@@ -72,14 +83,14 @@ namespace Osmium::Core
                 const auto size = static_cast<std::int64_t>(std::filesystem::file_size(source));
                 if (size < 0 || size > maxTotalBytes - total) throw FileWorkspaceException("size");
                 total += size;
-                const auto remotePath = remoteBase.empty() ? name : remoteBase + L"/" + name;
+                const auto remotePath = RemoteWorkspaceChildPath(remoteBase, name);
                 result.push_back({true, name, source.native(), remotePath, remotePath, size});
                 return;
             }
 
             const auto folderName = source.filename().native();
             if (!IsPortableWorkspaceName(folderName)) throw FileWorkspaceException("source");
-            const auto nestedBase = remoteBase.empty() ? folderName : remoteBase + L"/" + folderName;
+            const auto nestedBase = RemoteWorkspaceChildPath(remoteBase, folderName);
             std::error_code error;
             for (std::filesystem::directory_iterator item(source, error), end; item != end; item.increment(error))
             {
@@ -130,23 +141,18 @@ namespace Osmium::Core
         if (!IsSafeExistingDirectory(path)) throw FileWorkspaceException("target");
     }
 
-    std::filesystem::path ReserveWorkspaceDestination(std::filesystem::path const& folder, std::wstring_view name)
+    std::filesystem::path ReserveWorkspaceDestination(std::filesystem::path const& folder, std::wstring_view name,
+        std::span<std::filesystem::path const> reserved)
     {
         if (!IsSafeExistingDirectory(folder)) throw FileWorkspaceException("target");
-        return UniqueName(folder, name);
+        return UniqueName(folder, name, reserved);
     }
 
     std::vector<FileJobInput> BuildWorkspaceUploadPlan(std::span<std::filesystem::path const> sources,
         std::wstring_view remoteFolder, std::int64_t maxTotalBytes)
     {
         if (sources.empty() || maxTotalBytes < 0) throw FileWorkspaceException("source");
-        const auto baseParts = SplitWorkspacePath(remoteFolder, true);
-        std::wstring remoteBase;
-        for (auto const& part : baseParts)
-        {
-            if (!remoteBase.empty()) remoteBase.push_back(L'/');
-            remoteBase.append(part);
-        }
+        const auto remoteBase = NormalizeRemoteWorkspacePath(remoteFolder);
         std::vector<FileJobInput> result;
         std::int64_t total{};
         for (auto const& source : sources) AppendUploadTree(source, remoteBase, result, maxTotalBytes, total);
@@ -158,13 +164,7 @@ namespace Osmium::Core
         std::wstring_view remoteFolder, std::filesystem::path const& localFolder, std::int64_t maxTotalBytes)
     {
         if (entries.empty() || maxTotalBytes < 0 || !IsSafeExistingDirectory(localFolder)) throw FileWorkspaceException("target");
-        const auto baseParts = SplitWorkspacePath(remoteFolder, true);
-        std::wstring remoteBase;
-        for (auto const& part : baseParts)
-        {
-            if (!remoteBase.empty()) remoteBase.push_back(L'/');
-            remoteBase.append(part);
-        }
+        const auto remoteBase = NormalizeRemoteWorkspacePath(remoteFolder);
         std::vector<FileJobInput> result;
         std::unordered_set<std::wstring> reservedNames;
         std::int64_t total{};
@@ -177,7 +177,7 @@ namespace Osmium::Core
             auto foldedName = destination.filename().native();
             std::ranges::transform(foldedName, foldedName.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
             if (!reservedNames.insert(std::move(foldedName)).second) throw FileWorkspaceException("busy");
-            const auto remotePath = remoteBase.empty() ? entry.Name : remoteBase + L"/" + entry.Name;
+            const auto remotePath = RemoteWorkspaceChildPath(remoteBase, entry.Name);
             result.push_back({false, entry.Name, remotePath, destination.native(), destination.native(), entry.Size});
         }
         return result;
